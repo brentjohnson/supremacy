@@ -24,7 +24,7 @@ scripts/              build and check scripts
   - Verify: a trivial `cdylib` compiles to a `.wasm` file.
 - [x] **1. Workspace scaffold.** Cargo workspace with `engine`, `sandbox` and `cli`, plus `scripts/check.sh` (fmt, clippy, tests).
   - Verify: `scripts/check.sh` passes on the empty crates.
-- [ ] **2. Fixed-point math.** Integer vectors (mm), angles (tenths of a degree), sin/cos lookup table, integer square root, deterministic RNG.
+- [x] **2. Fixed-point math.** Integer vectors (mm), angles (tenths of a degree), sin/cos lookup table, integer square root, deterministic RNG.
   - Verify: unit tests for table accuracy against known values, `isqrt` exactness on many values, RNG reproducibility.
 - [ ] **3. World and movement.** Map (bounds, rectangular walls, spawn zones), tank and scout stats, intents, turn-rate-limited driving, collisions with walls, bounds and other units. Brains are a Rust trait so the engine can be tested without WASM.
   - Verify: tests that a unit reaches a target, stops at a wall, and that two runs with the same seed give identical state hashes.
