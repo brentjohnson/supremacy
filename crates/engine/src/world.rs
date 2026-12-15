@@ -119,7 +119,6 @@ pub enum RadioError {
     NoSuchTeammate,
 }
 
-#[allow(dead_code)] // used by the radio (plan step 5)
 #[derive(Clone, Debug)]
 pub(crate) struct Outgoing {
     pub to: Option<u32>,
@@ -128,7 +127,6 @@ pub(crate) struct Outgoing {
 
 /// A brain's window into the world during one call: read the snapshot,
 /// queue intents. Brains never touch the world directly.
-#[allow(dead_code)] // outbox is used in plan step 5
 pub struct UnitApi {
     snap: Rc<Snapshot>,
     me: usize,
@@ -227,6 +225,35 @@ impl UnitApi {
         found.into_iter().map(|(_, c)| c).collect()
     }
 
+    /// Sends `data` to one teammate. It arrives next tick if the teammate is
+    /// within radio range of this unit now.
+    pub fn send(&mut self, to: u32, data: &[u8]) -> Result<(), RadioError> {
+        if to == self.me().id || !self.team().contains(&to) {
+            return Err(RadioError::NoSuchTeammate);
+        }
+        self.queue(Some(to), data)
+    }
+
+    /// Sends `data` to every teammate within radio range; it arrives next tick.
+    pub fn broadcast(&mut self, data: &[u8]) -> Result<(), RadioError> {
+        self.queue(None, data)
+    }
+
+    fn queue(&mut self, to: Option<u32>, data: &[u8]) -> Result<(), RadioError> {
+        let c = &self.snap.config;
+        if data.len() > c.radio_max_len {
+            return Err(RadioError::TooLong);
+        }
+        if self.outbox.len() >= c.radio_max_per_tick as usize {
+            return Err(RadioError::QuotaExceeded);
+        }
+        self.outbox.push(Outgoing {
+            to,
+            data: data.to_vec(),
+        });
+        Ok(())
+    }
+
     /// Up to `log_max_per_tick` short debug lines per tick, kept in the replay.
     pub fn log(&mut self, text: &str) {
         if self.logs.len() < self.snap.config.log_max_per_tick as usize {
@@ -287,6 +314,8 @@ pub struct World {
     pub team_names: [String; 2],
     units: Vec<Unit>,
     shells: Vec<Shell>,
+    /// Messages to deliver at the start of the next tick, per unit.
+    inboxes: Vec<Vec<(u32, Vec<u8>)>>,
     team_ids: [Vec<u32>; 2],
     events: Vec<Event>,
     result: Option<MatchResult>,
@@ -348,6 +377,7 @@ impl World {
             }
         }
 
+        let units_len = units.len();
         World {
             config: Rc::new(config),
             map: Rc::new(map),
@@ -355,6 +385,7 @@ impl World {
             team_names,
             units,
             shells: vec![],
+            inboxes: vec![vec![]; units_len],
             team_ids,
             events: vec![],
             result: None,
@@ -403,7 +434,7 @@ impl World {
         assert!(self.result.is_none(), "match is over");
         let snap = self.snapshot();
         let mut apis = self.run_brains(&snap);
-        self.apply_intents(&mut apis);
+        self.apply_intents(&snap, &mut apis);
         self.move_units();
         self.move_shells();
         self.resolve_deaths();
@@ -425,7 +456,9 @@ impl World {
 
     fn run_brains(&mut self, snap: &Rc<Snapshot>) -> Vec<Option<UnitApi>> {
         let mut apis = Vec::with_capacity(self.units.len());
+        let mut inboxes = std::mem::replace(&mut self.inboxes, vec![vec![]; self.units.len()]);
         for i in 0..self.units.len() {
+            let inbox = std::mem::take(&mut inboxes[i]);
             let tick = self.tick;
             let u = &mut self.units[i];
             if !u.public.alive {
@@ -451,6 +484,12 @@ impl World {
             if u.needs_init {
                 u.needs_init = false;
                 outcome = u.brain.init(&mut api);
+            }
+            for (from, data) in &inbox {
+                if outcome.is_err() {
+                    break;
+                }
+                outcome = u.brain.on_message(&mut api, *from, data);
             }
             if outcome.is_ok() {
                 outcome = u.brain.tick(&mut api);
@@ -491,9 +530,10 @@ impl World {
         });
     }
 
-    fn apply_intents(&mut self, apis: &mut [Option<UnitApi>]) {
+    fn apply_intents(&mut self, snap: &Snapshot, apis: &mut [Option<UnitApi>]) {
         for (i, api) in apis.iter_mut().enumerate() {
             let Some(api) = api else { continue };
+            self.deliver_radio(snap, i, std::mem::take(&mut api.outbox));
             let u = &mut self.units[i];
             if let Some((h, s)) = api.intents.drive {
                 u.desired_heading = h;
@@ -524,6 +564,32 @@ impl World {
                     range,
                 });
             }
+        }
+    }
+
+    /// Queues a unit's messages for teammates in range (positions as of the
+    /// start of this tick). Delivery happens next tick.
+    fn deliver_radio(&mut self, snap: &Snapshot, from: usize, outbox: Vec<Outgoing>) {
+        let me = &snap.units[from];
+        let range2 = (self.config.radio_range as i128).pow(2);
+        for msg in outbox {
+            let delivered: Vec<u32> = snap
+                .units
+                .iter()
+                .filter(|o| o.alive && o.team == me.team && o.id != me.id)
+                .filter(|o| msg.to.is_none_or(|t| t == o.id))
+                .filter(|o| me.pos.dist2(o.pos) <= range2)
+                .map(|o| o.id)
+                .collect();
+            for &r in &delivered {
+                self.inboxes[r as usize].push((me.id, msg.data.clone()));
+            }
+            self.events.push(Event::Radio {
+                from: me.id,
+                to: msg.to,
+                len: msg.data.len() as u32,
+                delivered,
+            });
         }
     }
 

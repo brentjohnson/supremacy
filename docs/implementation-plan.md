@@ -30,7 +30,7 @@ scripts/              build and check scripts
   - Verify: tests that a unit reaches a target, stops at a wall, and that two runs with the same seed give identical state hashes.
 - [x] **4. Sensing and combat.** `scan` with arc and range limits and wall line of sight. Direct-fire shells that hit the first unit or wall in their path, friendly fire at full damage, reload times, death, match end and timeout scoring.
   - Verify: tests that walls block sight and shells, a shell hits the nearest unit even if friendly, reload is enforced, and scoring at timeout is correct.
-- [ ] **5. Radio.** `send` and `broadcast` with 300 m range, 1-tick delay, 64-byte messages and 4 messages per unit per tick.
+- [x] **5. Radio.** `send` and `broadcast` with 300 m range, 1-tick delay, 64-byte messages and 4 messages per unit per tick.
   - Verify: tests for out-of-range drops, delivery on the next tick, oversize and over-quota rejection.
 - [ ] **6. WASM sandbox.** Wasmtime brain: host API imports, `init`/`tick`/`on_message` exports, 50,000 fuel per tick, 16 MB memory cap, NaN canonicalization, crash handling (disabled 3 s, then restarted).
   - Verify: tests with WAT bots for fuel exhaustion (unit keeps running next tick), trap and restart, memory cap, and message delivery into guest memory.
