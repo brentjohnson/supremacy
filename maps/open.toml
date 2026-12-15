@@ -1,0 +1,4 @@
+# An empty arena. Good for testing movement and raw firepower.
+name = "open"
+size = [1000, 1000]   # meters
+spawn = [50, 300, 200, 700]

@@ -1,0 +1,10 @@
+# A long ridge splits the arena, with gaps at the center. Rewards flanking.
+name = "ridge"
+size = [1000, 1000]
+spawn = [50, 300, 200, 700]
+walls = [
+  [480, 0, 520, 380],
+  [480, 620, 520, 1000],
+  [250, 480, 300, 560],
+  [700, 440, 750, 520],
+]

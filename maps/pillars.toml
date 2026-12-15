@@ -1,0 +1,13 @@
+# Scattered pillars that block sight and shells. Rewards scouting.
+name = "pillars"
+size = [1000, 1000]
+spawn = [50, 300, 200, 700]
+walls = [
+  [450, 450, 550, 550],  # center block (its own mirror image)
+  [300, 150, 340, 400],
+  [660, 600, 700, 850],
+  [600, 100, 640, 300],
+  [360, 700, 400, 900],
+  [250, 750, 300, 800],
+  [700, 200, 750, 250],
+]
