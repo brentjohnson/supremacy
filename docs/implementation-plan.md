@@ -53,5 +53,6 @@ scripts/              build and check scripts
 
     No crashes or fuel-outs on either team. 600 matches take 2.2 s.
   - History: the first bench passed overall (88.6%) but `pillars` scored 66.7% with 24 draws and 58 timeouts. Units got stuck on walls, and bots had no way to know where the walls were. The fix (decision #13) gave bots the map's walls and the SDK a navigator, used by **both** bots so the comparison stays fair. Two bugs found on the way: path planning ran out of fuel mid-tick and corrupted the bots' heaps (out-of-bounds traps), and old sightings sent tanks chasing positions extrapolated far past any wall. The coordination gap is still very large; a stronger radio-free house bot is worth adding before tuning unit stats.
-- [ ] **11. Docs.** README quickstart, CLAUDE.md build commands, final plan and log updates.
+- [x] **11. Docs.** README quickstart, CLAUDE.md build commands, final plan and log updates.
   - Verify: following the quickstart from a clean clone works.
+  - Result: in a fresh clone, `build-bots.sh`, `cargo build --release`, `run --html`, `bench -n 50` (300 matches, 100%) and `check` all worked as written.
