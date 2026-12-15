@@ -38,7 +38,7 @@ scripts/              build and check scripts
   - Verify: both bots build to WASM, and a match between them runs to a result in a test.
 - [x] **8. CLI and replays.** `supremacy run`, `supremacy bench` (parallel, both sides of the map) and `supremacy check`. JSON replay with per-tick unit state and events, plus a match hash.
   - Verify: running the same match twice gives the same hash, `check` rejects an over-budget team, and `bench` prints win rates.
-- [ ] **9. Viewer.** Single-file HTML canvas viewer: play/pause, speed, scrubbing, step, overlays for sensor ranges, radio messages and shells, unit list with HP. `supremacy run --html` writes a self-contained replay page.
+- [x] **9. Viewer.** Single-file HTML canvas viewer: play/pause, speed, scrubbing, step, overlays for sensor ranges, radio messages and shells, unit list with HP. `supremacy run --html` writes a self-contained replay page.
   - Verify: a headless Chromium screenshot of an exported replay shows the arena, units and overlays, with no console errors.
 - [ ] **10. Playtest gate.** Bench `spotter_pair` against `lone_wolf` over 100+ matches on every map. Gate: the spotter pair wins at least 70%. If not, tune bots or rules and log why.
   - Verify: bench results recorded in this plan.
