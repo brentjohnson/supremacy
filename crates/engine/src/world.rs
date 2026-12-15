@@ -11,7 +11,8 @@
 
 use crate::map::Map;
 use crate::math::{Rng, Vec2, angle_diff, normalize_angle, within_arc};
-use crate::replay::{Event, Frame, FrameShell, FrameUnit, MatchResult, Outcome};
+use crate::replay::{Event, Frame, FrameShell, FrameUnit, MatchResult, Outcome, Replay, UnitInfo};
+use crate::units::TICKS_PER_SECOND;
 use crate::units::{Stats, UnitKind};
 use std::rc::Rc;
 
@@ -308,6 +309,7 @@ pub struct TeamSetup {
 
 /// A match in progress.
 pub struct World {
+    pub seed: u64,
     pub config: Rc<Config>,
     pub map: Rc<Map>,
     pub tick: u64,
@@ -379,6 +381,7 @@ impl World {
 
         let units_len = units.len();
         World {
+            seed,
             config: Rc::new(config),
             map: Rc::new(map),
             tick: 0,
@@ -403,6 +406,36 @@ impl World {
 
     pub fn unit(&self, id: u32) -> &UnitPublic {
         &self.units[id as usize].public
+    }
+
+    /// Packages a finished match and its frames as a replay.
+    pub fn replay(&self, frames: Vec<Frame>) -> Replay {
+        Replay {
+            format: 1,
+            seed: self.seed,
+            map: (*self.map).clone(),
+            teams: self.team_names.clone(),
+            units: self
+                .units
+                .iter()
+                .map(|u| {
+                    let s = u.public.kind.stats();
+                    UnitInfo {
+                        id: u.public.id,
+                        team: u.public.team,
+                        kind: u.public.kind,
+                        radius: s.radius,
+                        sensor_range: s.sensor_range,
+                        sensor_arc: s.sensor_arc,
+                        max_hp: s.max_hp,
+                    }
+                })
+                .collect(),
+            ticks_per_second: TICKS_PER_SECOND,
+            radio_range: self.config.radio_range,
+            result: self.result.clone().expect("match is over"),
+            frames,
+        }
     }
 
     /// Moves a unit instantly. For tests and scenario setup only.

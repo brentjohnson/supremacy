@@ -36,7 +36,7 @@ scripts/              build and check scripts
   - Verify: tests with WAT bots for fuel exhaustion (unit keeps running next tick), trap and restart, memory cap, and message delivery into guest memory.
 - [x] **7. Rust SDK and sample bots.** Guest SDK with a `Bot` trait and `bot!` macro, f32 helpers in meters and degrees, plus two bots with the same squad (2 tanks, 2 scouts, 12 points): `lone_wolf` (no radio) and `spotter_pair` (scouts report, tanks fire on reports). `team.toml` manifests with budget checks.
   - Verify: both bots build to WASM, and a match between them runs to a result in a test.
-- [ ] **8. CLI and replays.** `supremacy run`, `supremacy bench` (parallel, both sides of the map) and `supremacy check`. JSON replay with per-tick unit state and events, plus a match hash.
+- [x] **8. CLI and replays.** `supremacy run`, `supremacy bench` (parallel, both sides of the map) and `supremacy check`. JSON replay with per-tick unit state and events, plus a match hash.
   - Verify: running the same match twice gives the same hash, `check` rejects an over-budget team, and `bench` prints win rates.
 - [ ] **9. Viewer.** Single-file HTML canvas viewer: play/pause, speed, scrubbing, step, overlays for sensor ranges, radio messages and shells, unit list with HP. `supremacy run --html` writes a self-contained replay page.
   - Verify: a headless Chromium screenshot of an exported replay shows the arena, units and overlays, with no console errors.

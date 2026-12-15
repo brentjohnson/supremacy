@@ -1,0 +1,120 @@
+//! End-to-end tests of the `supremacy` binary with the sample bots.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+fn repo() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn supremacy(args: &[&str]) -> (bool, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_supremacy"))
+        .args(args)
+        .current_dir(repo())
+        .output()
+        .unwrap();
+    let text =
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    (out.status.success(), text)
+}
+
+const A: &str = "bots/spotter_pair/team.toml";
+const B: &str = "bots/lone_wolf/team.toml";
+
+fn hash_of(text: &str) -> String {
+    text.lines()
+        .find_map(|l| l.strip_prefix("hash "))
+        .expect("hash line")
+        .to_string()
+}
+
+#[test]
+fn same_match_same_hash() {
+    let args = [
+        "run", A, B, "--map", "ridge", "--seed", "4", "--ticks", "1500",
+    ];
+    let (ok1, out1) = supremacy(&args);
+    let (ok2, out2) = supremacy(&args);
+    assert!(ok1 && ok2, "{out1}\n{out2}");
+    assert_eq!(hash_of(&out1), hash_of(&out2));
+    let (_, other_seed) = supremacy(&[
+        "run", A, B, "--map", "ridge", "--seed", "5", "--ticks", "1500",
+    ]);
+    assert_ne!(hash_of(&out1), hash_of(&other_seed));
+}
+
+#[test]
+fn replay_file_round_trips() {
+    let dir = std::env::temp_dir().join(format!("supremacy-cli-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let replay = dir.join("r.json");
+    let html = dir.join("r.html");
+    let (ok, out) = supremacy(&[
+        "run",
+        A,
+        B,
+        "--ticks",
+        "200",
+        "--replay",
+        replay.to_str().unwrap(),
+    ]);
+    assert!(ok, "{out}");
+    let r: supremacy_engine::Replay =
+        serde_json::from_slice(&std::fs::read(&replay).unwrap()).unwrap();
+    assert_eq!(r.frames.len(), 201);
+    assert_eq!(r.result.hash, hash_of(&out));
+    let (ok, out) = supremacy(&[
+        "view",
+        replay.to_str().unwrap(),
+        "--out",
+        html.to_str().unwrap(),
+    ]);
+    assert!(ok, "{out}");
+    let page = std::fs::read_to_string(&html).unwrap();
+    assert!(page.contains("\"frames\"") && !page.contains("__REPLAY_JSON__"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn check_accepts_good_and_rejects_bad_teams() {
+    let (ok, out) = supremacy(&["check", A, B]);
+    assert!(ok, "{out}");
+    assert!(out.contains("12 points"));
+    let dir = std::env::temp_dir().join(format!("supremacy-check-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let bad = dir.join("team.toml");
+    let wasm = repo()
+        .join("bots/target/wasm32-unknown-unknown/release/lone_wolf.wasm")
+        .canonicalize()
+        .unwrap();
+    std::fs::write(
+        &bad,
+        format!("name='big'\nwasm={wasm:?}\nsquad=['tank','tank','tank','tank']\n"),
+    )
+    .unwrap();
+    let (ok, out) = supremacy(&["check", A, bad.to_str().unwrap()]);
+    assert!(!ok);
+    assert!(out.contains("FAIL") && out.contains("budget"), "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn bench_reports_win_rates() {
+    let (ok, out) = supremacy(&[
+        "bench",
+        A,
+        B,
+        "-n",
+        "1",
+        "--maps",
+        "open,pillars",
+        "--ticks",
+        "600",
+    ]);
+    assert!(ok, "{out}");
+    assert!(
+        out.contains("open") && out.contains("pillars") && out.contains("total"),
+        "{out}"
+    );
+    assert!(out.contains("4 matches"), "{out}");
+}
