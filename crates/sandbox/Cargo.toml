@@ -1,0 +1,11 @@
+[package]
+name = "supremacy-sandbox"
+description = "Wasmtime host that runs Supremacy bots"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+supremacy-engine.workspace = true
+wasmtime.workspace = true
+anyhow.workspace = true

@@ -1,0 +1,4 @@
+target/
+*.wasm
+!crates/sandbox/tests/fixtures/*.wasm
+replays/

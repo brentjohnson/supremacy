@@ -4,7 +4,7 @@ These are the assumptions made during implementation wherever the design left so
 
 | # | Area | Decision | Why |
 | --- | --- | --- | --- |
-| 1 | Toolchain | Install rustup locally (`~/.rustup`, `~/.cargo`, PATH unchanged) to get the `wasm32-unknown-unknown` target. The system Rust builds the native crates, and rustup's toolchain builds bots. | Fedora's Rust lacks the wasm32 standard library, and installing it needs sudo. |
+| 1 | Toolchain | Install rustup locally (`~/.rustup`, `~/.cargo`, PATH unchanged) to get the `wasm32-unknown-unknown` target. `scripts/check.sh` puts `~/.cargo/bin` first on PATH, so the rustup toolchain (with clippy and rustfmt) builds everything. | Fedora's Rust lacks the wasm32 standard library, and installing it needs sudo. |
 | 2 | SDK language | Phase 0 ships a **Rust** guest SDK instead of Python. | Python needs an embedded interpreter compiled to WASM, which is a large project of its own. Rust compiles to WASM directly. Python moves to Phase 1. |
 | 3 | Units | Phase 0 has no Commander. The 12-point budget buys tanks (4) and scouts (2), at most 4 of each. | The design's Phase 0 scope is tank and scout only. |
 | 4 | Number formats | Engine state uses integers: positions in millimeters (i64), headings in tenths of a degree (0 to 3599), sin/cos from a generated lookup table. The host API passes i32 millimeters and tenths of a degree. The SDK converts to f32 meters and degrees. | Determinism across CPUs without floating point in the engine. Guests may use floats, because Wasmtime runs with NaN canonicalization. |

@@ -20,9 +20,9 @@ scripts/              build and check scripts
 
 ## Steps
 
-- [ ] **0. Toolchain.** Make a `wasm32-unknown-unknown` Rust target available.
+- [x] **0. Toolchain.** Make a `wasm32-unknown-unknown` Rust target available.
   - Verify: a trivial `cdylib` compiles to a `.wasm` file.
-- [ ] **1. Workspace scaffold.** Cargo workspace with `engine`, `sandbox` and `cli`, plus `scripts/check.sh` (fmt, clippy, tests).
+- [x] **1. Workspace scaffold.** Cargo workspace with `engine`, `sandbox` and `cli`, plus `scripts/check.sh` (fmt, clippy, tests).
   - Verify: `scripts/check.sh` passes on the empty crates.
 - [ ] **2. Fixed-point math.** Integer vectors (mm), angles (tenths of a degree), sin/cos lookup table, integer square root, deterministic RNG.
   - Verify: unit tests for table accuracy against known values, `isqrt` exactness on many values, RNG reproducibility.
