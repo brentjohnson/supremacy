@@ -32,7 +32,7 @@ scripts/              build and check scripts
   - Verify: tests that walls block sight and shells, a shell hits the nearest unit even if friendly, reload is enforced, and scoring at timeout is correct.
 - [x] **5. Radio.** `send` and `broadcast` with 300 m range, 1-tick delay, 64-byte messages and 4 messages per unit per tick.
   - Verify: tests for out-of-range drops, delivery on the next tick, oversize and over-quota rejection.
-- [ ] **6. WASM sandbox.** Wasmtime brain: host API imports, `init`/`tick`/`on_message` exports, 50,000 fuel per tick, 16 MB memory cap, NaN canonicalization, crash handling (disabled 3 s, then restarted).
+- [x] **6. WASM sandbox.** Wasmtime brain: host API imports, `init`/`tick`/`on_message` exports, 50,000 fuel per tick, 16 MB memory cap, NaN canonicalization, crash handling (disabled 3 s, then restarted).
   - Verify: tests with WAT bots for fuel exhaustion (unit keeps running next tick), trap and restart, memory cap, and message delivery into guest memory.
 - [ ] **7. Rust SDK and sample bots.** Guest SDK with a `Bot` trait and `bot!` macro, f32 helpers in meters and degrees, plus two bots with the same squad (2 tanks, 2 scouts, 12 points): `lone_wolf` (no radio) and `spotter_pair` (scouts report, tanks fire on reports). `team.toml` manifests with budget checks.
   - Verify: both bots build to WASM, and a match between them runs to a result in a test.

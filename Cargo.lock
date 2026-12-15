@@ -1133,6 +1133,7 @@ version = "51.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "07cb09d8608a4343c2f039f4ed8ef734c08733887e5e50a19711668c324a1efd"
 dependencies = [
+ "anyhow",
  "hashbrown 0.17.2",
  "libm",
  "serde",

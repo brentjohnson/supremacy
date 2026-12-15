@@ -16,7 +16,7 @@ serde_json = "1"
 toml = "1"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-wasmtime = { version = "51", default-features = false, features = ["cranelift", "runtime", "wat", "std"] }
+wasmtime = { version = "51", default-features = false, features = ["cranelift", "runtime", "wat", "std", "anyhow"] }
 
 [profile.release]
 debug = 1
