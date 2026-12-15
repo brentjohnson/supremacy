@@ -10,7 +10,7 @@
 //! 4. The match checks for an end condition.
 
 use crate::map::Map;
-use crate::math::{Rng, Vec2, angle_diff, normalize_angle};
+use crate::math::{Rng, Vec2, angle_diff, normalize_angle, within_arc};
 use crate::replay::{Event, Frame, FrameShell, FrameUnit, MatchResult, Outcome};
 use crate::units::{Stats, UnitKind};
 use std::rc::Rc;
@@ -128,14 +128,14 @@ pub(crate) struct Outgoing {
 
 /// A brain's window into the world during one call: read the snapshot,
 /// queue intents. Brains never touch the world directly.
-#[allow(dead_code)] // outbox and scans are used in plan steps 4-5
+#[allow(dead_code)] // outbox is used in plan step 5
 pub struct UnitApi {
     snap: Rc<Snapshot>,
     me: usize,
     pub(crate) intents: Intents,
     pub(crate) outbox: Vec<Outgoing>,
     pub(crate) logs: Vec<String>,
-    pub(crate) scans: Vec<(i32, i32)>,
+    pub(crate) scans: Vec<(i32, i32, u32)>,
     rng: Rng,
 }
 
@@ -194,6 +194,39 @@ impl UnitApi {
         true
     }
 
+    /// Looks along `heading` across `arc` (both tenths of a degree; the arc is
+    /// limited to the unit's sensor arc) and returns every unit within sensor
+    /// range that no wall hides, nearest first.
+    pub fn scan(&mut self, heading: i32, arc: i32) -> Vec<Contact> {
+        let me = self.me().clone();
+        let stats = me.kind.stats();
+        let arc = arc.clamp(1, stats.sensor_arc);
+        let range2 = (stats.sensor_range as i128).pow(2);
+        let mut found: Vec<(i128, Contact)> = self
+            .snap
+            .units
+            .iter()
+            .filter(|o| o.alive && o.id != me.id)
+            .filter(|o| me.pos.dist2(o.pos) <= range2)
+            .filter(|o| within_arc(heading, arc / 2, o.pos - me.pos))
+            .filter(|o| self.snap.map.line_of_sight(me.pos, o.pos))
+            .map(|o| {
+                let c = Contact {
+                    id: o.id,
+                    kind: o.kind,
+                    pos: o.pos,
+                    heading: o.heading,
+                    enemy: o.team != me.team,
+                };
+                (me.pos.dist2(o.pos), c)
+            })
+            .collect();
+        found.sort_by_key(|(d, c)| (*d, c.id));
+        self.scans
+            .push((normalize_angle(heading), arc, found.len() as u32));
+        found.into_iter().map(|(_, c)| c).collect()
+    }
+
     /// Up to `log_max_per_tick` short debug lines per tick, kept in the replay.
     pub fn log(&mut self, text: &str) {
         if self.logs.len() < self.snap.config.log_max_per_tick as usize {
@@ -218,6 +251,28 @@ struct Unit {
     disabled_until: Option<u64>,
 }
 
+/// A shell in flight.
+#[derive(Clone, Debug)]
+struct Shell {
+    owner: u32,
+    origin: Vec2,
+    heading: i32,
+    traveled: i64,
+    range: i64,
+    speed: i64,
+    damage: i32,
+}
+
+impl Shell {
+    fn pos(&self) -> Vec2 {
+        self.origin + Vec2::from_heading(self.heading, self.traveled)
+    }
+}
+
+/// Distance between shell collision checks, mm. Smaller than any unit's
+/// radius, so a shell cannot skip over a unit.
+const SHELL_SUBSTEP: i64 = 500;
+
 /// One side of a match.
 pub struct TeamSetup {
     pub name: String,
@@ -231,6 +286,7 @@ pub struct World {
     pub tick: u64,
     pub team_names: [String; 2],
     units: Vec<Unit>,
+    shells: Vec<Shell>,
     team_ids: [Vec<u32>; 2],
     events: Vec<Event>,
     result: Option<MatchResult>,
@@ -298,6 +354,7 @@ impl World {
             tick: 0,
             team_names,
             units,
+            shells: vec![],
             team_ids,
             events: vec![],
             result: None,
@@ -348,6 +405,8 @@ impl World {
         let mut apis = self.run_brains(&snap);
         self.apply_intents(&mut apis);
         self.move_units();
+        self.move_shells();
+        self.resolve_deaths();
         self.tick += 1;
         let frame = self.frame();
         self.hash_frame(&frame);
@@ -397,6 +456,14 @@ impl World {
                 outcome = u.brain.tick(&mut api);
             }
             u.rng = api.rng.clone();
+            for &(heading, arc, contacts) in &api.scans {
+                self.events.push(Event::Scan {
+                    unit: i as u32,
+                    heading,
+                    arc,
+                    contacts,
+                });
+            }
             for text in api.logs.drain(..) {
                 self.events.push(Event::Log {
                     unit: i as u32,
@@ -435,6 +502,91 @@ impl World {
             if let Some(a) = api.intents.aim {
                 u.public.aim = a;
             }
+            if let Some(range) = api.intents.fire
+                && u.public.reload == 0
+            {
+                let w = &u.public.kind.stats().weapon;
+                u.public.reload = w.reload;
+                self.shells.push(Shell {
+                    owner: u.public.id,
+                    origin: u.public.pos,
+                    heading: u.public.aim,
+                    traveled: 0,
+                    range,
+                    speed: w.shell_speed,
+                    damage: w.damage,
+                });
+                self.events.push(Event::Shot {
+                    unit: u.public.id,
+                    x: u.public.pos.x,
+                    y: u.public.pos.y,
+                    heading: u.public.aim,
+                    range,
+                });
+            }
+        }
+    }
+
+    /// Advances shells in small steps. A shell stops at the first wall, arena
+    /// edge or unit (other than its shooter) it touches, friend or foe.
+    fn move_shells(&mut self) {
+        let mut shells = std::mem::take(&mut self.shells);
+        shells.retain_mut(|s| {
+            let end = (s.traveled + s.speed).min(s.range);
+            while s.traveled < end {
+                s.traveled = (s.traveled + SHELL_SUBSTEP).min(end);
+                let p = s.pos();
+                let outside = p.x < 0 || p.y < 0 || p.x > self.map.size.x || p.y > self.map.size.y;
+                if outside || self.map.walls.iter().any(|w| w.contains(p)) {
+                    self.events.push(Event::ShellEnd { x: p.x, y: p.y });
+                    return false;
+                }
+                let hit = self
+                    .units
+                    .iter()
+                    .filter(|u| u.public.alive && u.public.id != s.owner)
+                    .map(|u| {
+                        (
+                            p.dist2(u.public.pos),
+                            u.public.id,
+                            u.public.kind.stats().radius,
+                        )
+                    })
+                    .filter(|&(d2, _, r)| d2 <= (r as i128) * (r as i128))
+                    .min();
+                if let Some((_, target, _)) = hit {
+                    self.units[target as usize].public.hp -= s.damage;
+                    self.events.push(Event::Hit {
+                        shooter: s.owner,
+                        target,
+                        damage: s.damage,
+                        x: p.x,
+                        y: p.y,
+                    });
+                    return false;
+                }
+            }
+            if s.traveled >= s.range {
+                let p = s.pos();
+                self.events.push(Event::ShellEnd { x: p.x, y: p.y });
+                return false;
+            }
+            true
+        });
+        self.shells = shells;
+    }
+
+    /// Removes units with no HP left and counts down reloads. Units that die
+    /// in a tick still block shells for the rest of that tick.
+    fn resolve_deaths(&mut self) {
+        for u in &mut self.units {
+            if u.public.alive && u.public.hp <= 0 {
+                u.public.hp = 0;
+                u.public.alive = false;
+                u.public.speed = 0;
+                self.events.push(Event::Death { unit: u.public.id });
+            }
+            u.public.reload = u.public.reload.saturating_sub(1);
         }
     }
 
@@ -496,7 +648,18 @@ impl World {
                     disabled: u.disabled_until.is_some(),
                 })
                 .collect(),
-            shells: Vec::<FrameShell>::new(),
+            shells: self
+                .shells
+                .iter()
+                .map(|s| {
+                    let p = s.pos();
+                    FrameShell {
+                        x: p.x,
+                        y: p.y,
+                        heading: s.heading,
+                    }
+                })
+                .collect(),
             events: std::mem::take(&mut self.events),
         }
     }
