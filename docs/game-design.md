@@ -148,7 +148,7 @@ Units coordinate only through radio messages, which have a range, a bandwidth li
 
 ## Arena, sensing and match rules
 
-Matches take place on a top-down 2D map, 1500 × 1500 m by default, with terrain that changes how units move and what they can see. Simple 2D physics keeps the simulation fast and deterministic. Height is handled as gameplay rules, not modeled in 3D.
+Matches take place on a continuous top-down 2D map, 1500 × 1500 m by default, with fixed-point coordinates rather than a grid, and with terrain that changes how units move and what they can see. Simple 2D physics keeps the simulation fast and deterministic. Height is handled as gameplay rules, not modeled in 3D.
 
 **Terrain types:**
 
@@ -161,7 +161,7 @@ Matches take place on a top-down 2D map, 1500 × 1500 m by default, with terrain
 
 **Sensing.** A unit only knows about an enemy it can see now, or one a teammate reported. Contacts at the edge of sensor range come with position error. Every shot makes noise that nearby units can hear as a rough bearing. There is no global map of enemy positions.
 
-**Combat.** Direct-fire shells travel in a straight line and hit the first thing they meet, including friendly units. Artillery shells land after a flight time and deal damage in a radius. Damage depends on armor facing: hits from the side or rear do more.
+**Combat.** Direct-fire shells travel in a straight line and hit the first thing they meet, including friendly units. Friendly fire is always on, at full damage. Artillery shells land after a flight time and deal damage in a radius. Damage depends on armor facing: hits from the side or rear do more.
 
 **Match flow:**
 
@@ -207,7 +207,7 @@ The launch modes are Annihilation and King of the Hill. Both are one team agains
 | Free-for-all | Last team standing among 3 to 4 teams | Choosing whom to fight, when to retreat | Later |
 | Fog duel | No radio allowed | Pure individual AI, a nod to Crobots | Later |
 
-**Ladder.** Players upload a team version to the server. The server runs matches all the time and ranks teams with Glicko-2. Every ladder match picks a map from the current pool, and each pairing plays both sides of the map. Every match has a public replay.
+**Ladder.** Players upload a team version to the server. The server runs matches all the time and ranks teams with Glicko-2. Every ladder match picks a map from the current pool, and each pairing plays both sides of the map. Every match has a public replay. Team code always stays private: the server never publishes it, and replays contain only code hashes.
 
 **Tournaments.** Seasons run for 8 weeks with a fixed rule set and map pool. A season ends with a bracket tournament streamed with commentary. The rules can change between seasons, for example a new unit or new radio limits, so strategies stay fresh.
 
@@ -249,6 +249,7 @@ Bot code flows down from the player's machine to the ladder. Every match runs in
 - **Speed:** a 5-minute match of 6,000 ticks with 24 units should simulate in under 2 seconds on one core. This lets `bench` run hundreds of matches.
 - **Replays:** stored as the seed, code hashes and a compressed event log. The viewer can jump to any point without re-running the code.
 - **Viewer:** TypeScript with Canvas or WebGL, shared by the local viewer and the website.
+- **Open source:** the engine, SDKs, CLI and viewer are open source, like Crobots. The project runs the official ladder server.
 
 ## Brainstorm backlog and open questions
 
@@ -266,14 +267,19 @@ These ideas are not part of the core game yet. Each should be tested in a protot
 - **Spectator predictions:** viewers predict the winner and see a live win-probability graph.
 - **Teaching packs:** lesson plans that cover pathfinding, consensus algorithms and protocol design using the game.
 
+**Decisions:**
+
+| Question | Decision |
+| --- | --- |
+| One program for all unit types, or one per type? | One program per team. Each unit checks `my_type()` to decide how to act. |
+| Continuous arena or grid? | Continuous 2D, with fixed-point coordinates. |
+| Tick rate | 20 ticks per second of game time. |
+| Is team code on the ladder public? | Always private. The server never publishes team code. |
+| Friendly fire | On by default, at full damage. |
+| Open source or closed? | Open source engine, SDKs, CLI and viewer. The project runs the official ladder server. |
+
 **Open questions:**
 
-- [ ] One program for all unit types, or a separate program per type? One program makes it easier to share code. Separate programs are easier for beginners.
-- [ ] Should the arena be continuous 2D or a grid? A grid is easier to learn and to balance. Continuous space looks better and gives finer control.
-- [ ] 20 ticks per second, or fewer (10) with a larger fuel budget per tick?
-- [ ] Should team code be private on the ladder, or published after each season so players can learn from it?
-- [ ] Is friendly fire on by default? It rewards careful aiming but frustrates new players.
-- [ ] Is the project open source (like Crobots) with an official server, or a closed service?
 - [ ] Is "Supremacy" the final name?
 
 ## Roadmap and MVP scope
