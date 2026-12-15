@@ -40,7 +40,18 @@ scripts/              build and check scripts
   - Verify: running the same match twice gives the same hash, `check` rejects an over-budget team, and `bench` prints win rates.
 - [x] **9. Viewer.** Single-file HTML canvas viewer: play/pause, speed, scrubbing, step, overlays for sensor ranges, radio messages and shells, unit list with HP. `supremacy run --html` writes a self-contained replay page.
   - Verify: a headless Chromium screenshot of an exported replay shows the arena, units and overlays, with no console errors.
-- [ ] **10. Playtest gate.** Bench `spotter_pair` against `lone_wolf` over 100+ matches on every map. Gate: the spotter pair wins at least 70%. If not, tune bots or rules and log why.
+- [x] **10. Playtest gate.** Bench `spotter_pair` against `lone_wolf` over 100+ matches on every map. Gate: the spotter pair wins at least 70%. If not, tune bots or rules and log why.
   - Verify: bench results recorded in this plan.
+  - Result: **passed on every map.** `supremacy bench bots/spotter_pair/team.toml bots/lone_wolf/team.toml -n 100` (100 seeds, both sides, 200 matches per map):
+
+    | Map | Wins | Draws | Losses | Timeouts | Score |
+    | --- | --- | --- | --- | --- | --- |
+    | open | 200 | 0 | 0 | 0 | 100.0% |
+    | pillars | 198 | 0 | 2 | 6 | 99.0% |
+    | ridge | 200 | 0 | 0 | 3 | 100.0% |
+    | total | 598 | 0 | 2 | 9 | 99.7% |
+
+    No crashes or fuel-outs on either team. 600 matches take 2.2 s.
+  - History: the first bench passed overall (88.6%) but `pillars` scored 66.7% with 24 draws and 58 timeouts. Units got stuck on walls, and bots had no way to know where the walls were. The fix (decision #13) gave bots the map's walls and the SDK a navigator, used by **both** bots so the comparison stays fair. Two bugs found on the way: path planning ran out of fuel mid-tick and corrupted the bots' heaps (out-of-bounds traps), and old sightings sent tanks chasing positions extrapolated far past any wall. The coordination gap is still very large; a stronger radio-free house bot is worth adding before tuning unit stats.
 - [ ] **11. Docs.** README quickstart, CLAUDE.md build commands, final plan and log updates.
   - Verify: following the quickstart from a clean clone works.

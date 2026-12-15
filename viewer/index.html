@@ -312,6 +312,7 @@ function updateSidebar(frame) {
       if (e.type === "log") text = `#${e.unit}: ${e.text}`;
       else if (e.type === "crash") { text = `#${e.unit} crashed: ${e.reason}`; cls = "crash"; }
       else if (e.type === "death") { text = `#${e.unit} destroyed`; cls = "death"; }
+      else if (e.type === "fuel_out") { text = `#${e.unit} ran out of fuel`; cls = "crash"; }
       else if (e.type === "hit") text = `#${e.shooter} hit #${e.target} for ${e.damage}`;
       if (text) lines.push(`<div class="${cls}">${f.tick} ${esc(text)}</div>`);
     }

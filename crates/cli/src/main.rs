@@ -167,6 +167,17 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 );
             }
             println!(
+                "crashes: {} {}, {} {}; fuel-outs: {} {}, {} {}",
+                a.name,
+                report.crashes[0],
+                b.name,
+                report.crashes[1],
+                a.name,
+                report.fuel_outs[0],
+                b.name,
+                report.fuel_outs[1]
+            );
+            println!(
                 "{} matches in {:.1} s",
                 report.total().games(),
                 started.elapsed().as_secs_f64()

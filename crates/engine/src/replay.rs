@@ -46,6 +46,8 @@ pub enum Event {
     },
     /// A brain crashed and its unit is disabled.
     Crash { unit: u32, reason: String },
+    /// A brain used up its fuel for the tick; its turn ended early.
+    FuelOut { unit: u32 },
     /// A debug line from a brain.
     Log { unit: u32, text: String },
 }

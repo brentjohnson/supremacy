@@ -135,6 +135,7 @@ pub struct UnitApi {
     pub(crate) outbox: Vec<Outgoing>,
     pub(crate) logs: Vec<String>,
     pub(crate) scans: Vec<(i32, i32, u32)>,
+    pub(crate) fuel_out: bool,
     rng: Rng,
 }
 
@@ -147,6 +148,7 @@ impl UnitApi {
             outbox: vec![],
             logs: vec![],
             scans: vec![],
+            fuel_out: false,
             rng,
         }
     }
@@ -165,6 +167,11 @@ impl UnitApi {
 
     pub fn arena_size(&self) -> Vec2 {
         self.snap.map.size
+    }
+
+    /// The map, including its walls. Maps are public: every bot may know them.
+    pub fn map(&self) -> &Map {
+        &self.snap.map
     }
 
     /// Ids of this unit's team, including itself, in spawn order.
@@ -260,6 +267,11 @@ impl UnitApi {
         if self.logs.len() < self.snap.config.log_max_per_tick as usize {
             self.logs.push(text.chars().take(200).collect());
         }
+    }
+
+    /// Called by the sandbox when the brain ran out of fuel this tick.
+    pub fn report_fuel_out(&mut self) {
+        self.fuel_out = true;
     }
 
     /// A deterministic random number from this unit's own stream.
@@ -535,6 +547,9 @@ impl World {
                     arc,
                     contacts,
                 });
+            }
+            if api.fuel_out {
+                self.events.push(Event::FuelOut { unit: i as u32 });
             }
             for text in api.logs.drain(..) {
                 self.events.push(Event::Log {

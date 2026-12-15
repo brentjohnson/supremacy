@@ -9,6 +9,7 @@
 //!   tanks are.
 
 use std::collections::BTreeMap;
+use supremacy_sdk::nav::Nav;
 use supremacy_sdk::util::{Reader, Track, Writer, lead, line_clear};
 use supremacy_sdk::*;
 
@@ -30,6 +31,7 @@ struct SpotterPair {
     enemies: BTreeMap<u32, Track>,
     /// Latest known teammate positions: id -> (position, tick).
     friends: BTreeMap<u32, (Vec2, u32, Kind)>,
+    nav: Nav,
 }
 
 fn kind_code(k: Kind) -> u8 {
@@ -161,10 +163,11 @@ impl SpotterPair {
             (None, None) => self.enemy_side(me),
         };
         let a = arena();
-        move_to(Vec2::new(
+        let goal = Vec2::new(
             goal.x.clamp(20.0, a.x - 20.0),
             goal.y.clamp(20.0, a.y - 20.0),
-        ));
+        );
+        self.nav.go(me, goal, Kind::Scout.top_speed(), now);
 
         // Only shoot enemy scouts that come into gun range.
         if let Some(e) =
@@ -177,29 +180,36 @@ impl SpotterPair {
 
     fn tank(&mut self, me: &Me, now: u32) {
         let target = self.nearest_enemy(me.pos, now, 12);
-        let last_known = self.nearest_enemy(me.pos, now, 300);
+        let last_known = self.nearest_enemy(me.pos, now, 200);
 
         match (target, last_known) {
             (Some(t), _) => {
                 let p = t.predict(now);
                 let d = me.pos.dist(p);
-                if d > TANK_STANDOFF + 30.0 {
-                    move_to(p);
+                let aim_at = lead(me.pos, p, t.vel);
+                let open = self.nav.line_of_fire(me.pos, aim_at);
+                let top = Kind::Tank.top_speed();
+                if d > TANK_STANDOFF + 30.0 || !open {
+                    // Close in, or move until no wall is in the way.
+                    self.nav.go(me, p, top, now);
                 } else if d < TANK_STANDOFF - 50.0 {
                     let away = me.pos - p;
-                    drive(Vec2::default().heading_to(away), Kind::Tank.top_speed());
+                    let back = me.pos + away * (40.0 / away.length().max(1.0));
+                    self.nav.go(me, back, top, now);
                 } else {
                     stop();
                 }
                 self.sweep = me.pos.heading_to(p) - 80.0;
-                if d <= Kind::Tank.weapon_range() - 5.0 && me.reload == 0 {
-                    let aim_at = lead(me.pos, p, t.vel);
-                    if line_clear(me.pos, aim_at, &self.friend_positions(now), 7.0) {
-                        fire_at(aim_at);
-                    }
+                let range_ok = me.pos.dist(aim_at) <= Kind::Tank.weapon_range() - 5.0;
+                if range_ok
+                    && open
+                    && me.reload == 0
+                    && line_clear(me.pos, aim_at, &self.friend_positions(now), 7.0)
+                {
+                    fire_at(aim_at);
                 }
             }
-            (None, Some(t)) => move_to(t.predict(now)),
+            (None, Some(t)) => self.nav.go(me, t.predict(now), Kind::Tank.top_speed(), now),
             (None, None) => {
                 // Advance slowly behind the scouts.
                 let side = if self.index.is_multiple_of(2) {
@@ -208,15 +218,7 @@ impl SpotterPair {
                     -40.0
                 };
                 let goal = self.enemy_side(me) + Vec2::new(0.0, side);
-                let d = me.pos.dist(goal);
-                drive(
-                    me.pos.heading_to(goal),
-                    if d > 5.0 {
-                        Kind::Tank.top_speed() * 0.6
-                    } else {
-                        0.0
-                    },
-                );
+                self.nav.go(me, goal, Kind::Tank.top_speed() * 0.6, now);
             }
         }
     }
@@ -229,6 +231,7 @@ impl Bot for SpotterPair {
             sweep: 0.0,
             enemies: BTreeMap::new(),
             friends: BTreeMap::new(),
+            nav: Nav::new(me.kind.radius()),
         }
     }
 
@@ -273,7 +276,11 @@ impl Bot for SpotterPair {
                 self.friends.insert(c.id, (c.pos, now, c.kind));
             }
         }
-        self.enemies.retain(|_, t| t.age(now) < 400);
+        // Forget sightings that have gone stale, and old ones we have reached
+        // without seeing anything there.
+        let here = me.pos;
+        self.enemies
+            .retain(|_, t| t.age(now) < 200 && !(t.age(now) > 20 && here.dist(t.pos) < 40.0));
 
         match me.kind {
             Kind::Scout => {

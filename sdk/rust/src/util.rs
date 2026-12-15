@@ -3,6 +3,9 @@
 
 use crate::{Kind, SHELL_SPEED, TICKS_PER_SECOND, Vec2};
 
+/// Longest time [`Track::predict`] extrapolates past a sighting, seconds.
+pub const MAX_EXTRAPOLATION: f32 = 1.5;
+
 /// What a unit believes about another unit, from its own scans or reports.
 #[derive(Clone, Copy, Debug)]
 pub struct Track {
@@ -39,9 +42,10 @@ impl Track {
         self.pos = pos;
     }
 
-    /// Where the unit should be at `tick`, assuming constant velocity.
+    /// Where the unit should be at `tick`, assuming constant velocity for at
+    /// most [`MAX_EXTRAPOLATION`] seconds after the last sighting.
     pub fn predict(&self, tick: u32) -> Vec2 {
-        let dt = tick.saturating_sub(self.seen) as f32 / TICKS_PER_SECOND;
+        let dt = (tick.saturating_sub(self.seen) as f32 / TICKS_PER_SECOND).min(MAX_EXTRAPOLATION);
         self.pos + self.vel * dt
     }
 
@@ -198,6 +202,10 @@ mod tests {
             t.update(Vec2::new(k as f32 * 0.5, 0.0), k);
         }
         assert!((t.vel.x - 10.0).abs() < 0.1, "{:?}", t.vel);
-        assert!((t.predict(30).x - 15.0).abs() < 1.0);
+        assert!((t.predict(20).x - 10.0).abs() < 1.0);
+        assert!(
+            (t.predict(1000).x - 20.0).abs() < 1.0,
+            "extrapolation is capped"
+        );
     }
 }

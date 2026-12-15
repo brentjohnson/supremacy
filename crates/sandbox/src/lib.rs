@@ -64,6 +64,9 @@ pub const ABI_IMPORTS: &[&str] = &[
     "broadcast",
     "log",
     "rand",
+    "wall_count",
+    "wall",
+    "fuel_left",
 ];
 
 /// Creates a Wasmtime engine configured for deterministic, metered bots.
@@ -149,7 +152,10 @@ impl WasmBrain {
         self.live.store.data_mut().api = std::ptr::null_mut();
         match result {
             Ok(_) => Ok(()),
-            Err(e) if e.downcast_ref::<Trap>() == Some(&Trap::OutOfFuel) => Ok(()),
+            Err(e) if e.downcast_ref::<Trap>() == Some(&Trap::OutOfFuel) => {
+                api.report_fuel_out();
+                Ok(())
+            }
             Err(e) => Err(Fault(describe(&e))),
         }
     }
@@ -331,6 +337,37 @@ fn linker(engine: &Engine) -> anyhow::Result<Linker<Host>> {
     getter!("arena_h", |a| a.arena_size().y as i32);
     getter!("team_size", |a| a.team().len() as i32);
     getter!("rand", |a| a.rand() as i32);
+    getter!("wall_count", |a| a.map().walls.len() as i32);
+    l.func_wrap(
+        "sup",
+        "fuel_left",
+        |mut c: Caller<'_, Host>| -> wasmtime::Result<i32> {
+            enter(&mut c, HOST_CALL_FUEL)?;
+            Ok(c.get_fuel()?.min(i32::MAX as u64) as i32)
+        },
+    )?;
+    l.func_wrap(
+        "sup",
+        "wall",
+        |mut c: Caller<'_, Host>, i: i32, out: i32| -> wasmtime::Result<i32> {
+            let Some(w) = enter(&mut c, HOST_CALL_FUEL)?
+                .map()
+                .walls
+                .get(i as usize)
+                .copied()
+            else {
+                return Ok(-1);
+            };
+            let mut bytes = Vec::with_capacity(16);
+            for v in [w.min.x, w.min.y, w.max.x, w.max.y] {
+                bytes.extend_from_slice(&(v as i32).to_le_bytes());
+            }
+            let mem = memory(&mut c)?;
+            mem.write(&mut c, out as u32 as usize, &bytes)
+                .map_err(|_| wasmtime::Error::msg("wall buffer outside memory"))?;
+            Ok(0)
+        },
+    )?;
     l.func_wrap(
         "sup",
         "team_member",

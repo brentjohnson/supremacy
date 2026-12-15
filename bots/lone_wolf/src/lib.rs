@@ -5,6 +5,7 @@
 //! with nothing in sight wander between random waypoints.
 
 use std::collections::BTreeMap;
+use supremacy_sdk::nav::Nav;
 use supremacy_sdk::util::{Track, lead, line_clear};
 use supremacy_sdk::*;
 
@@ -12,6 +13,7 @@ struct LoneWolf {
     sweep: f32,
     tracks: BTreeMap<u32, Track>,
     waypoint: Vec2,
+    nav: Nav,
 }
 
 fn random_point() -> Vec2 {
@@ -23,11 +25,12 @@ fn random_point() -> Vec2 {
 }
 
 impl Bot for LoneWolf {
-    fn new(_me: &Me) -> Self {
+    fn new(me: &Me) -> Self {
         LoneWolf {
+            nav: Nav::new(me.kind.radius()),
             sweep: 0.0,
             tracks: BTreeMap::new(),
-            waypoint: arena() * 0.5,
+            waypoint: random_point(),
         }
     }
 
@@ -70,7 +73,7 @@ impl Bot for LoneWolf {
             if me.pos.dist(self.waypoint) < 25.0 {
                 self.waypoint = random_point();
             }
-            move_to(self.waypoint);
+            self.nav.go(&me, self.waypoint, me.kind.top_speed(), now);
             return;
         };
 
@@ -81,7 +84,7 @@ impl Bot for LoneWolf {
             Kind::Scout => 30.0,
         };
         if d > close_enough {
-            move_to(p);
+            self.nav.go(&me, p, me.kind.top_speed(), now);
         } else {
             stop();
         }
@@ -91,7 +94,7 @@ impl Bot for LoneWolf {
         }
         if d <= me.kind.weapon_range() && me.reload == 0 {
             let aim_at = lead(me.pos, p, t.vel);
-            if line_clear(me.pos, aim_at, &friends, 6.0) {
+            if line_clear(me.pos, aim_at, &friends, 6.0) && self.nav.line_of_fire(me.pos, aim_at) {
                 fire_at(aim_at);
             }
         }

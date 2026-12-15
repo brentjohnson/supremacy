@@ -40,6 +40,9 @@ Unit kinds: 1 = tank, 2 = scout.
 | `broadcast` | `(ptr, len: i32) -> i32` | Message all teammates in range. |
 | `log` | `(ptr, len: i32)` | A debug line (UTF-8, up to 256 bytes) recorded in the replay. |
 | `rand` | `() -> i32` | Deterministic random bits from this unit's own stream. |
+| `fuel_left` | `() -> i32` | Fuel left for this tick. Running out mid-call can leave a bot's memory half-updated (for example inside the allocator), so check before expensive work. |
+| `wall_count` | `() -> i32` | Number of walls on the map. Maps are public knowledge. |
+| `wall` | `(i, out: i32) -> i32` | Writes wall i as four i32 values (x0, y0, x1, y1) to `out`. Returns 0, or -1 if there is no such wall. |
 
 Radio results: 0 = queued, -1 = too long (over 64 bytes), -2 = more than 4 messages this tick, -3 = not a teammate.
 

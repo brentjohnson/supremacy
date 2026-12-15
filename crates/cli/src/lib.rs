@@ -87,6 +87,8 @@ pub struct TeamStats {
     pub damage_dealt: i32,
     pub units_lost: u32,
     pub crashes: u32,
+    /// Ticks on which a unit ran out of fuel.
+    pub fuel_outs: u32,
     pub messages: u32,
 }
 
@@ -112,6 +114,7 @@ pub fn team_stats(world: &World, frames: &[Frame]) -> [TeamStats; 2] {
             }
             Event::Death { unit } => s[team(*unit)].units_lost += 1,
             Event::Crash { unit, .. } => s[team(*unit)].crashes += 1,
+            Event::FuelOut { unit } => s[team(*unit)].fuel_outs += 1,
             Event::Radio { from, .. } => s[team(*from)].messages += 1,
             _ => {}
         }
@@ -176,6 +179,9 @@ impl Record {
 /// Results of [`bench`], per map, from team A's point of view.
 pub struct BenchReport {
     pub per_map: Vec<(String, Record)>,
+    /// Crashes and fuel-outs summed over all matches, for [team A, team B].
+    pub crashes: [u32; 2],
+    pub fuel_outs: [u32; 2],
 }
 
 impl BenchReport {
@@ -207,6 +213,7 @@ pub fn bench(
         .collect();
     let next = AtomicUsize::new(0);
     let records = Mutex::new(vec![Record::default(); maps.len()]);
+    let health = Mutex::new(([0u32; 2], [0u32; 2]));
     let error: Mutex<Option<anyhow::Error>> = Mutex::new(None);
     std::thread::scope(|s| {
         for _ in 0..threads.max(1) {
@@ -218,9 +225,17 @@ pub fn bench(
                     };
                     let teams = if side == 0 { [a, b] } else { [b, a] };
                     match play(teams, maps[m].clone(), seed, max_ticks) {
-                        Ok((world, _)) => {
+                        Ok((world, frames)) => {
                             let r = world.result().expect("match is over");
                             records.lock().unwrap()[m].add(r.outcome, side, r.timeout);
+                            let stats = team_stats(&world, &frames);
+                            let mut h = health.lock().unwrap();
+                            for (t, s) in stats.iter().enumerate() {
+                                // Index by team A / team B, not by map side.
+                                let who = if t as u8 == side { 0 } else { 1 };
+                                h.0[who] += s.crashes;
+                                h.1[who] += s.fuel_outs;
+                            }
                         }
                         Err(e) => {
                             *error.lock().unwrap() = Some(e);
@@ -235,8 +250,11 @@ pub fn bench(
         return Err(e);
     }
     let records = records.into_inner().unwrap();
+    let (crashes, fuel_outs) = health.into_inner().unwrap();
     Ok(BenchReport {
         per_map: maps.iter().map(|m| m.name.clone()).zip(records).collect(),
+        crashes,
+        fuel_outs,
     })
 }
 

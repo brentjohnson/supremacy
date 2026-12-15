@@ -25,6 +25,7 @@
 //! bot!(Charger);
 //! ```
 
+pub mod nav;
 pub mod util;
 
 use std::cell::UnsafeCell;
@@ -54,6 +55,9 @@ pub mod sys {
         pub fn broadcast(ptr: *const u8, len: i32) -> i32;
         pub fn log(ptr: *const u8, len: i32);
         pub fn rand() -> i32;
+        pub fn wall_count() -> i32;
+        pub fn fuel_left() -> i32;
+        pub fn wall(i: i32, out: *mut u8) -> i32;
     }
 }
 
@@ -243,6 +247,74 @@ pub fn team() -> Vec<u32> {
     }
 }
 
+/// An axis-aligned rectangle in meters.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub min: Vec2,
+    pub max: Vec2,
+}
+
+impl Rect {
+    pub fn contains(&self, p: Vec2) -> bool {
+        p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y
+    }
+
+    /// The rectangle grown by `m` on every side.
+    pub fn inflate(&self, m: f32) -> Rect {
+        Rect {
+            min: Vec2::new(self.min.x - m, self.min.y - m),
+            max: Vec2::new(self.max.x + m, self.max.y + m),
+        }
+    }
+
+    /// True if the segment `a..b` touches the rectangle.
+    pub fn hits_segment(&self, a: Vec2, b: Vec2) -> bool {
+        // Cheap bounding-box rejection first.
+        if a.x.max(b.x) < self.min.x
+            || a.x.min(b.x) > self.max.x
+            || a.y.max(b.y) < self.min.y
+            || a.y.min(b.y) > self.max.y
+        {
+            return false;
+        }
+        let d = b - a;
+        let (mut lo, mut hi) = (0.0f32, 1.0f32);
+        for (p, dp, min, max) in [
+            (a.x, d.x, self.min.x, self.max.x),
+            (a.y, d.y, self.min.y, self.max.y),
+        ] {
+            if dp.abs() < 1e-9 {
+                if p < min || p > max {
+                    return false;
+                }
+                continue;
+            }
+            let (t0, t1) = ((min - p) / dp, (max - p) / dp);
+            lo = lo.max(t0.min(t1));
+            hi = hi.min(t0.max(t1));
+            if lo > hi {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// The map's walls. They never change during a match.
+pub fn walls() -> Vec<Rect> {
+    let n = unsafe { sys::wall_count() };
+    (0..n)
+        .filter_map(|i| {
+            let mut b = [0i32; 4];
+            let ok = unsafe { sys::wall(i, b.as_mut_ptr() as *mut u8) } == 0;
+            ok.then(|| Rect {
+                min: Vec2::new(mm(b[0]), mm(b[1])),
+                max: Vec2::new(mm(b[2]), mm(b[3])),
+            })
+        })
+        .collect()
+}
+
 /// Steer toward `heading` degrees at `speed` m/s (clamped to top speed).
 pub fn drive(heading: f32, speed: f32) {
     unsafe { sys::drive(to_dd(heading), to_mm(speed.max(0.0) / TICKS_PER_SECOND)) }
@@ -357,6 +429,13 @@ pub fn log(text: &str) {
 #[macro_export]
 macro_rules! log {
     ($($t:tt)*) => { $crate::log(&format!($($t)*)) };
+}
+
+/// Fuel left this tick (about one per WASM instruction). Running out ends the
+/// unit's turn immediately, possibly in the middle of updating memory, so
+/// check this before expensive work.
+pub fn fuel_left() -> u32 {
+    unsafe { sys::fuel_left().max(0) as u32 }
 }
 
 /// Deterministic random bits.
