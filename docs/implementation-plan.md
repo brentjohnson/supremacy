@@ -1,0 +1,46 @@
+# Implementation plan: Phase 0 prototype
+
+Goal: build the Phase 0 milestone from the [game design document](game-design.md). The result is a deterministic engine, a WASM sandbox, tanks and scouts, radio, sample bots, a CLI that writes replays, a viewer, and a playtest showing whether coordination wins.
+
+Each step lists what gets built and how it is verified. A step is checked off only when its verification passes. Each step ends with a commit and push to `main`. Assumptions made along the way are in the [decisions log](decisions-log.md).
+
+## Repository layout
+
+```
+Cargo.toml            workspace: engine, sandbox, cli (native)
+crates/engine         deterministic simulation, no WASM, no floats in game state
+crates/sandbox        Wasmtime host: runs bot WASM as engine brains
+crates/cli            the `supremacy` binary
+sdk/rust              guest SDK crate for bots (wasm32-unknown-unknown)
+bots/                 separate workspace of sample bots built to WASM
+maps/                 map files (TOML)
+viewer/index.html     single-file replay viewer
+scripts/              build and check scripts
+```
+
+## Steps
+
+- [ ] **0. Toolchain.** Make a `wasm32-unknown-unknown` Rust target available.
+  - Verify: a trivial `cdylib` compiles to a `.wasm` file.
+- [ ] **1. Workspace scaffold.** Cargo workspace with `engine`, `sandbox` and `cli`, plus `scripts/check.sh` (fmt, clippy, tests).
+  - Verify: `scripts/check.sh` passes on the empty crates.
+- [ ] **2. Fixed-point math.** Integer vectors (mm), angles (tenths of a degree), sin/cos lookup table, integer square root, deterministic RNG.
+  - Verify: unit tests for table accuracy against known values, `isqrt` exactness on many values, RNG reproducibility.
+- [ ] **3. World and movement.** Map (bounds, rectangular walls, spawn zones), tank and scout stats, intents, turn-rate-limited driving, collisions with walls, bounds and other units. Brains are a Rust trait so the engine can be tested without WASM.
+  - Verify: tests that a unit reaches a target, stops at a wall, and that two runs with the same seed give identical state hashes.
+- [ ] **4. Sensing and combat.** `scan` with arc and range limits and wall line of sight. Direct-fire shells that hit the first unit or wall in their path, friendly fire at full damage, reload times, death, match end and timeout scoring.
+  - Verify: tests that walls block sight and shells, a shell hits the nearest unit even if friendly, reload is enforced, and scoring at timeout is correct.
+- [ ] **5. Radio.** `send` and `broadcast` with 300 m range, 1-tick delay, 64-byte messages and 4 messages per unit per tick.
+  - Verify: tests for out-of-range drops, delivery on the next tick, oversize and over-quota rejection.
+- [ ] **6. WASM sandbox.** Wasmtime brain: host API imports, `init`/`tick`/`on_message` exports, 50,000 fuel per tick, 16 MB memory cap, NaN canonicalization, crash handling (disabled 3 s, then restarted).
+  - Verify: tests with WAT bots for fuel exhaustion (unit keeps running next tick), trap and restart, memory cap, and message delivery into guest memory.
+- [ ] **7. Rust SDK and sample bots.** Guest SDK with a `Bot` trait and `bot!` macro, f32 helpers in meters and degrees, plus two bots with the same squad (2 tanks, 2 scouts, 12 points): `lone_wolf` (no radio) and `spotter_pair` (scouts report, tanks fire on reports). `team.toml` manifests with budget checks.
+  - Verify: both bots build to WASM, and a match between them runs to a result in a test.
+- [ ] **8. CLI and replays.** `supremacy run`, `supremacy bench` (parallel, both sides of the map) and `supremacy check`. JSON replay with per-tick unit state and events, plus a match hash.
+  - Verify: running the same match twice gives the same hash, `check` rejects an over-budget team, and `bench` prints win rates.
+- [ ] **9. Viewer.** Single-file HTML canvas viewer: play/pause, speed, scrubbing, step, overlays for sensor ranges, radio messages and shells, unit list with HP. `supremacy run --html` writes a self-contained replay page.
+  - Verify: a headless Chromium screenshot of an exported replay shows the arena, units and overlays, with no console errors.
+- [ ] **10. Playtest gate.** Bench `spotter_pair` against `lone_wolf` over 100+ matches on every map. Gate: the spotter pair wins at least 70%. If not, tune bots or rules and log why.
+  - Verify: bench results recorded in this plan.
+- [ ] **11. Docs.** README quickstart, CLAUDE.md build commands, final plan and log updates.
+  - Verify: following the quickstart from a clean clone works.
