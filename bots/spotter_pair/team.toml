@@ -1,0 +1,4 @@
+# Scouts report enemies over the radio; tanks shoot at what scouts see.
+name = "spotter-pair"
+wasm = "../target/wasm32-unknown-unknown/release/spotter_pair.wasm"
+squad = ["tank", "tank", "scout", "scout"]

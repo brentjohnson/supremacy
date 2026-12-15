@@ -10,3 +10,5 @@ repository.workspace = true
 supremacy-engine.workspace = true
 wasmtime.workspace = true
 anyhow.workspace = true
+serde.workspace = true
+toml.workspace = true

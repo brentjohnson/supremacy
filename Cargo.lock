@@ -879,7 +879,9 @@ name = "supremacy-sandbox"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "serde",
  "supremacy-engine",
+ "toml",
  "wasmtime",
 ]
 

@@ -46,6 +46,34 @@ impl UnitKind {
     }
 }
 
+/// Points a team may spend on its squad.
+pub const SQUAD_BUDGET: u32 = 12;
+/// Most units of one kind in a squad.
+pub const MAX_PER_KIND: usize = 4;
+
+/// Checks a squad against the budget rules and returns its cost.
+pub fn check_squad(squad: &[UnitKind]) -> Result<u32, String> {
+    if squad.is_empty() {
+        return Err("a squad needs at least one unit".into());
+    }
+    for kind in UnitKind::ALL {
+        let n = squad.iter().filter(|&&k| k == kind).count();
+        if n > MAX_PER_KIND {
+            return Err(format!(
+                "{n} {}s: at most {MAX_PER_KIND} of each kind",
+                kind.name()
+            ));
+        }
+    }
+    let cost: u32 = squad.iter().map(|k| k.stats().cost).sum();
+    if cost > SQUAD_BUDGET {
+        return Err(format!(
+            "squad costs {cost} points; the budget is {SQUAD_BUDGET}"
+        ));
+    }
+    Ok(cost)
+}
+
 #[derive(Debug)]
 pub struct WeaponStats {
     /// Maximum shell travel distance, mm.
@@ -109,3 +137,22 @@ pub static SCOUT: Stats = Stats {
         shell_speed: 150 * M / T,
     },
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use UnitKind::*;
+
+    #[test]
+    fn squad_budget() {
+        assert_eq!(check_squad(&[Tank, Tank, Scout, Scout]), Ok(12));
+        assert_eq!(check_squad(&[Tank, Tank, Tank]), Ok(12));
+        assert!(
+            check_squad(&[Tank, Tank, Tank, Scout])
+                .unwrap_err()
+                .contains("budget")
+        );
+        assert!(check_squad(&[Scout; 5]).unwrap_err().contains("at most 4"));
+        assert!(check_squad(&[]).is_err());
+    }
+}

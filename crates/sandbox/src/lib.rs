@@ -18,8 +18,11 @@
 //! `sup_tick`. Running out ends the unit's turn for that tick without error;
 //! anything else that traps disables the unit for a while and restarts it.
 
+pub mod team;
+
 use std::sync::Arc;
 use supremacy_engine::world::{Brain, Fault, RadioError, UnitApi};
+pub use team::Team;
 use wasmtime::{
     Caller, Config, Engine, Extern, Instance, Linker, Memory, Module, Store, StoreLimits,
     StoreLimitsBuilder, Trap, TypedFunc,

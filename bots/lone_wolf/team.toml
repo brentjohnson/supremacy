@@ -1,0 +1,4 @@
+# Every unit fights on its own: no radio at all.
+name = "lone-wolf"
+wasm = "../target/wasm32-unknown-unknown/release/lone_wolf.wasm"
+squad = ["tank", "tank", "scout", "scout"]

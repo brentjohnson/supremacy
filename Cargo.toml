@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/engine", "crates/sandbox", "crates/cli"]
+exclude = ["sdk/rust", "bots"]
 
 [workspace.package]
 version = "0.1.0"

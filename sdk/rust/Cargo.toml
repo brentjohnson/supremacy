@@ -1,0 +1,9 @@
+[package]
+name = "supremacy-sdk"
+description = "Write Supremacy bots in Rust"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/brentjohnson/supremacy"
+
+[dependencies]
