@@ -90,7 +90,7 @@ impl Vec2 {
         self.dot(self)
     }
 
-    pub fn len(self) -> i64 {
+    pub fn length(self) -> i64 {
         isqrt(self.len2() as u128) as i64
     }
 
@@ -120,7 +120,7 @@ pub fn within_arc(heading: i32, half_arc: i32, v: Vec2) -> bool {
     if half_arc >= FULL_TURN / 2 {
         return true;
     }
-    let len = v.len();
+    let len = v.length();
     if len == 0 {
         return true;
     }
