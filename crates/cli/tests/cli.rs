@@ -138,3 +138,44 @@ fn bench_reports_win_rates() {
     );
     assert!(out.contains("4 matches"), "{out}");
 }
+
+#[test]
+fn new_creates_a_bot_project() {
+    let dir = std::env::temp_dir().join(format!("supremacy-new-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let parent = dir.to_str().unwrap();
+    let (ok, out) = supremacy(&["new", "my-bot", "--dir", parent]);
+    assert!(ok, "{out}");
+    let proj = dir.join("my-bot");
+    for f in [
+        "Cargo.toml",
+        "team.toml",
+        "src/lib.rs",
+        ".cargo/config.toml",
+        "rust-toolchain.toml",
+        ".gitignore",
+        "README.md",
+    ] {
+        assert!(proj.join(f).is_file(), "missing {f}");
+    }
+    // The starter is the bot every check builds as bots/starter.
+    let starter = std::fs::read_to_string(repo().join("bots/starter/src/lib.rs")).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(proj.join("src/lib.rs")).unwrap(),
+        starter
+    );
+    // Built in this repo, the binary points new projects at its own SDK.
+    let cargo = std::fs::read_to_string(proj.join("Cargo.toml")).unwrap();
+    let sdk = repo().join("sdk/rust").canonicalize().unwrap();
+    assert!(
+        cargo.contains(&format!("path = {:?}", sdk.to_str().unwrap())),
+        "{cargo}"
+    );
+    // A second run refuses to overwrite the project; bad names are refused.
+    let (ok, out) = supremacy(&["new", "my-bot", "--dir", parent]);
+    assert!(!ok && out.contains("not empty"), "{out}");
+    let (ok, out) = supremacy(&["new", "My Bot", "--dir", parent]);
+    assert!(!ok && out.contains("bad bot name"), "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

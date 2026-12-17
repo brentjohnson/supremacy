@@ -1,0 +1,4 @@
+# The bot `supremacy new` creates: scan, shoot, share sightings by radio.
+name = "starter"
+wasm = "../target/wasm32-unknown-unknown/release/starter.wasm"
+squad = ["tank", "tank", "scout", "scout"]

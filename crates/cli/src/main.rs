@@ -62,6 +62,18 @@ enum Command {
         #[arg(required = true)]
         teams: Vec<PathBuf>,
     },
+    /// Create a new bot project with a starter bot.
+    New {
+        /// Bot name: the new directory, the crate and the team name.
+        name: String,
+        /// Where to create the project (default: the current directory).
+        #[arg(long, default_value = ".")]
+        dir: PathBuf,
+        /// Path to the Rust SDK (default: the one in this repository, or else
+        /// the SDK on GitHub).
+        #[arg(long)]
+        sdk: Option<PathBuf>,
+    },
     /// Turn a JSON replay into a self-contained HTML page.
     View {
         replay: PathBuf,
@@ -217,6 +229,26 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             if failed {
                 anyhow::bail!("some teams failed the check");
             }
+        }
+        Command::New { name, dir, sdk } => {
+            let sdk = match sdk {
+                Some(p) => SdkSource::Path(
+                    p.canonicalize()
+                        .with_context(|| format!("finding the SDK at {}", p.display()))?,
+                ),
+                None => SdkSource::find(),
+            };
+            let made = new_project(&dir, &name, &sdk)?;
+            match &sdk {
+                SdkSource::Path(p) => println!("using the SDK at {}", p.display()),
+                SdkSource::Git => println!("using the SDK from {REPO_URL}"),
+            }
+            println!("created {}", made.display());
+            println!();
+            println!("next:");
+            println!("  cd {}", made.display());
+            println!("  cargo build --release");
+            println!("  supremacy check team.toml");
         }
         Command::View { replay, out } => {
             let bytes =

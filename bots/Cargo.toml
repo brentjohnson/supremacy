@@ -1,7 +1,7 @@
 # Sample bots. Built for wasm32-unknown-unknown (see .cargo/config.toml).
 [workspace]
 resolver = "3"
-members = ["lone_wolf", "spotter_pair"]
+members = ["lone_wolf", "spotter_pair", "starter"]
 
 [workspace.package]
 version = "0.1.0"

@@ -81,3 +81,15 @@ Decided in the 2026-12-16 decision review (log #14): Artillery is the next unit.
     | `spotter_pair` vs `lone_wolf` (unchanged) | 100.0% | 99.0% | 100.0% | 99.7% |
 
     No crashes or fuel-outs. With the design's starting numbers (60 damage, 4 s reload, 15 m blast) `barrage` beat `spotter_pair` 78.9%: its artillery did about 450 damage a match, nearly the enemy's whole 480 HP, because tanks holding a standoff distance are easy targets. The control shows the design's intent holds: artillery without spotters is nearly worthless. `pillars` favors the tank-heavy squad, likely because walls break up the scouts' view and radio relays.
+
+## Your first bot
+
+Next after Artillery (chosen 2026-12-16): make it easy for a new player to write a bot and see how it does, so playtests with human-written bots can answer whether coordinating a team is fun. Judgment calls are logged from decision #19 on.
+
+- [x] **F1. `supremacy new`.** Creates a ready-to-build bot project: `Cargo.toml` (the SDK as a dependency, built for WebAssembly), `team.toml`, and a short, commented starter bot that scans, shoots, and shares sightings over the radio. The starter lives in the repo as `bots/starter`, so every check compiles and lints it.
+  - Verify: a CLI test creates a project and checks its files; a project created outside the repo builds, passes `supremacy check`, and plays a match with no crashes or fuel-outs.
+  - Result: **passed.** The CLI test checks every file, that `src/lib.rs` is `bots/starter`'s source, the SDK path, and that existing directories and bad names are refused. A project created in a scratch directory built in under a second, passed `check`, and beat `lone_wolf` 82.1% over 120 matches with no crashes or fuel-outs. A copy of the binary outside the repo fell back to the GitHub SDK, and that project built too. Starter vs sample bots (50 seeds, both sides): 78.7% against `lone_wolf`, 1.3% against `spotter_pair`.
+- [ ] **F2. `supremacy league`.** A round-robin between any number of teams: every pair plays a bench (every map, both sides), and teams are ranked by their average score against the others, with a head-to-head table.
+  - Verify: a CLI test runs a small league; a league of the four sample teams gives results consistent with the earlier bench numbers.
+- [ ] **F3. Tutorial.** `docs/first-bot.md`: install, create a bot, build, check, watch a match, change the strategy, measure it with `bench` and `league`. Linked from the README.
+  - Verify: following the tutorial from a clean clone works as written, including its example change.

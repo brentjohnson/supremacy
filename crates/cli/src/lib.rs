@@ -8,6 +8,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use supremacy_engine::*;
 use supremacy_sandbox::Team;
 
+mod new;
+pub use new::*;
+
 /// The self-contained replay viewer page. `__REPLAY_JSON__` is replaced with
 /// the replay data.
 pub const VIEWER_HTML: &str = include_str!("../../../viewer/index.html");
