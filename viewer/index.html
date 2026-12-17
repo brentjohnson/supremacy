@@ -158,6 +158,9 @@ function render() {
   updateSidebar(frame);
 }
 
+// Blast radius of artillery shells, mm (engine: ARTILLERY.weapon.blast_radius).
+const BLAST_RADIUS = 15000;
+
 function draw(frame) {
   const c = $("view");
   const dpr = window.devicePixelRatio || 1;
@@ -241,8 +244,24 @@ function draw(frame) {
 
   // Shells, hits and deaths.
   if ($("ov-shells").checked) {
+    // Lobbed (artillery) shells: a bigger dot plus the blast area at their landing point.
+    for (const sh of frame.shells.filter((sh) => sh.target)) {
+      const [tx, ty] = sh.target;
+      g.strokeStyle = "rgba(255,160,64,0.55)"; g.lineWidth = 1; g.setLineDash([3, 3]);
+      g.beginPath(); g.arc(X(tx), Y(ty), BLAST_RADIUS * s, 0, 2 * Math.PI); g.stroke();
+      g.setLineDash([]);
+      g.beginPath(); g.moveTo(X(tx) - 4, Y(ty) - 4); g.lineTo(X(tx) + 4, Y(ty) + 4);
+      g.moveTo(X(tx) + 4, Y(ty) - 4); g.lineTo(X(tx) - 4, Y(ty) + 4); g.stroke();
+      g.fillStyle = "#ffa040";
+      g.beginPath(); g.arc(X(sh.x), Y(sh.y), 3.5, 0, 2 * Math.PI); g.fill();
+    }
     g.fillStyle = "#ffe9a8";
-    for (const sh of frame.shells) { g.beginPath(); g.arc(X(sh.x), Y(sh.y), 2, 0, 2 * Math.PI); g.fill(); }
+    for (const sh of frame.shells.filter((sh) => !sh.target)) { g.beginPath(); g.arc(X(sh.x), Y(sh.y), 2, 0, 2 * Math.PI); g.fill(); }
+    for (const [i, e] of recent(12, (e) => e.type === "blast")) {
+      const age = (tick - i) / 12;
+      g.fillStyle = `rgba(255,140,40,${0.45 * (1 - age)})`;
+      g.beginPath(); g.arc(X(e.x), Y(e.y), BLAST_RADIUS * s * (0.4 + 0.6 * age), 0, 2 * Math.PI); g.fill();
+    }
     for (const [i, e] of recent(8, (e) => e.type === "hit" || e.type === "shell_end")) {
       const age = (tick - i) / 8;
       g.strokeStyle = e.type === "hit" ? `rgba(255,107,107,${1 - age})` : `rgba(200,200,200,${0.5 * (1 - age)})`;
@@ -255,7 +274,7 @@ function draw(frame) {
   for (const u of units) {
     const ui = info[u.id];
     const x = X(u.x), y = Y(u.y);
-    const size = Math.max(ui.radius * s, ui.kind === "tank" ? 7 : 5);
+    const size = Math.max(ui.radius * s, ui.kind === "scout" ? 5 : ui.kind === "artillery" ? 6 : 7);
     if (!u.alive) {
       g.strokeStyle = "#5b6676"; g.lineWidth = 2;
       g.beginPath(); g.moveTo(x - size, y - size); g.lineTo(x + size, y + size);
@@ -275,6 +294,14 @@ function draw(frame) {
       g.rotate(rad(u.heading) - rad(u.aim));
       g.strokeStyle = "#e8eef6"; g.lineWidth = 2;
       g.beginPath(); g.moveTo(0, 0); g.lineTo(size * 1.6, 0); g.stroke();
+    } else if (ui.kind === "artillery") {
+      // Round body with a long barrel pointing along the heading.
+      g.rotate(-rad(u.heading));
+      g.strokeStyle = "#e8eef6"; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(size * 2, 0); g.stroke();
+      g.strokeStyle = u.id === selected ? "#ffffff" : "#0f1419";
+      g.lineWidth = u.id === selected ? 2 : 1;
+      g.beginPath(); g.arc(0, 0, size, 0, 2 * Math.PI); g.fill(); g.stroke();
     } else {
       g.rotate(-rad(u.heading));
       g.beginPath(); g.moveTo(size * 1.4, 0); g.lineTo(-size, size); g.lineTo(-size, -size); g.closePath();
@@ -314,6 +341,7 @@ function updateSidebar(frame) {
       else if (e.type === "death") { text = `#${e.unit} destroyed`; cls = "death"; }
       else if (e.type === "fuel_out") { text = `#${e.unit} ran out of fuel`; cls = "crash"; }
       else if (e.type === "hit") text = `#${e.shooter} hit #${e.target} for ${e.damage}`;
+      else if (e.type === "lob") text = `#${e.unit} lobbed a shell at (${Math.round(e.tx / 1000)}, ${Math.round(e.ty / 1000)})`;
       if (text) lines.push(`<div class="${cls}">${f.tick} ${esc(text)}</div>`);
     }
   }

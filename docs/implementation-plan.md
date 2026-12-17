@@ -67,7 +67,7 @@ Decided in the 2026-12-16 decision review (log #14): Artillery is the next unit.
   - Verify: a WAT bot fires a lobbed shell through the sandbox.
 - [x] **A3. Rust SDK.** `Kind::Artillery` with its stats, `lob(pos)`, and a helper to aim where a moving target will be when the shell lands.
   - Verify: SDK unit tests.
-- [ ] **A4. Viewer.** Artillery units, lobbed shells with their landing point, and blasts.
+- [x] **A4. Viewer.** Artillery units, lobbed shells with their landing point, and blasts.
   - Verify: a headless Chromium screenshot of a replay with artillery fire, no console errors.
 - [ ] **A5. Sample bot and playtest.** A `barrage` bot (artillery, tank and scout; scouts spot, artillery shells the reports, the tank guards the artillery). Bench it against `lone_wolf` and `spotter_pair` on every map.
   - Verify: `barrage` beats `lone_wolf` at least 70% on every map, and scores between 30% and 70% against `spotter_pair` overall, so artillery is worth having without being dominant. Results recorded here; tuning logged.
