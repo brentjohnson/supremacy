@@ -27,8 +27,10 @@ enum Command {
         /// Map name or path.
         #[arg(long, default_value = "pillars")]
         map: String,
-        #[arg(long, default_value_t = 1)]
-        seed: u64,
+        /// Random seed; the same seed and teams replay the same match.
+        /// Default: a new random seed each run (printed with the result).
+        #[arg(long)]
+        seed: Option<u64>,
         /// Time limit in ticks (20 per second).
         #[arg(long, default_value_t = 6000)]
         ticks: u64,
@@ -75,6 +77,13 @@ fn main() {
     }
 }
 
+/// A fresh seed from the OS's hash randomness, kept below a million so it is
+/// easy to retype.
+fn random_seed() -> u64 {
+    use std::hash::{BuildHasher, RandomState};
+    RandomState::new().hash_one(std::time::SystemTime::now()) % 1_000_000
+}
+
 fn run(cli: Cli) -> anyhow::Result<()> {
     let maps_dir = cli.maps_dir.unwrap_or_else(default_maps_dir);
     match cli.command {
@@ -91,6 +100,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let (a, b) = (Team::load(&e, &a)?, Team::load(&e, &b)?);
             let map = load_map(&map, &maps_dir)?;
             let map_name = map.name.clone();
+            let seed = seed.unwrap_or_else(random_seed);
             let (world, frames) = play([&a, &b], map, seed, ticks)?;
             let result = world.result().expect("match is over").clone();
             println!("{map_name}, seed {seed}: {}", describe_result(&world));

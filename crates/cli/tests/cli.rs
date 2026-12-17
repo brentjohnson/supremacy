@@ -44,6 +44,26 @@ fn same_match_same_hash() {
 }
 
 #[test]
+fn run_picks_and_prints_a_random_seed() {
+    let seed_of = |out: &str| {
+        out.lines()
+            .next()
+            .and_then(|l| l.split("seed ").nth(1))
+            .and_then(|s| s.split(':').next())
+            .and_then(|s| s.parse::<u64>().ok())
+            .expect("seed in first line")
+    };
+    let (ok1, out1) = supremacy(&["run", A, B, "--ticks", "100"]);
+    let (ok2, out2) = supremacy(&["run", A, B, "--ticks", "100"]);
+    assert!(ok1 && ok2, "{out1}\n{out2}");
+    let (s1, s2) = (seed_of(&out1), seed_of(&out2));
+    assert_ne!(s1, s2, "two runs should get different seeds");
+    // The printed seed reproduces the match.
+    let (_, again) = supremacy(&["run", A, B, "--ticks", "100", "--seed", &s1.to_string()]);
+    assert_eq!(hash_of(&out1), hash_of(&again));
+}
+
+#[test]
 fn replay_file_round_trips() {
     let dir = std::env::temp_dir().join(format!("supremacy-cli-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

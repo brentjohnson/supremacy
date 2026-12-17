@@ -25,9 +25,11 @@ Play one match and open the replay in a browser:
 
 ```sh
 ./target/release/supremacy run bots/spotter_pair/team.toml bots/lone_wolf/team.toml \
-    --map pillars --seed 1 --html replay.html
+    --map pillars --html replay.html
 xdg-open replay.html   # or open replay.html on macOS
 ```
+
+Each run uses a new random seed and prints it; pass `--seed <n>` to replay the same match.
 
 Compare two teams over many matches, on every map and from both sides:
 

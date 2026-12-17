@@ -73,7 +73,7 @@ The launch roster has six unit types. Each one is clearly good at one job and cl
 
 A team is one submitted program, compiled to WebAssembly. Every unit runs its own isolated copy of it. A unit only sees what it senses and what it is told over the radio. No memory is shared across the team.
 
-**Languages.** Anything that compiles to WASM: Rust, C, C++, Go (TinyGo), AssemblyScript and Zig. Python and JavaScript are supported through embedded interpreters with a smaller fuel budget. Official SDKs at launch: Rust, AssemblyScript and Python.
+**Languages.** Bots are written in Rust, using the official Rust SDK. Other languages that compile to WASM (C, Zig, AssemblyScript and others) could follow once the game itself is proven, but none is planned for now.
 
 **Entry points.** The engine calls a few functions the player exports:
 
@@ -98,24 +98,31 @@ A team is one submitted program, compiled to WebAssembly. Every unit runs its ow
 | Tools | `repair(target_id)`, `build(kind, x, y)`, `jam(radius)` |
 | Memory | `store(key, bytes)` and `load(key)`: a few KB of private, persistent memory per unit |
 
-**A first bot in Python:**
+**A first bot (Rust, sketch):**
 
-```python
-def tick():
-    if my_type() == SCOUT:
-        for c in scan(heading=my_heading(), arc=360):
-            if c.is_enemy:
-                broadcast(pack("SPOT", c.x, c.y, c.type))
-        wander()
-    elif my_type() == ARTILLERY:
-        target = closest(known_enemies())
-        if target:
-            fire_at(target.x, target.y)
+```rust
+fn tick(&mut self, me: &Me) {
+    match me.kind {
+        Kind::Scout => {
+            for c in scan(me.heading, 360.0).iter().filter(|c| c.enemy) {
+                broadcast(&spot(c.pos, c.kind));
+            }
+            self.wander(me);
+        }
+        Kind::Artillery => {
+            if let Some(target) = self.closest_known_enemy(me.pos) {
+                fire_at(target.pos);
+            }
+        }
+        _ => {}
+    }
+}
 
-def on_message(sender, data):
-    kind, x, y, t = unpack(data)
-    if kind == "SPOT":
-        remember_enemy(x, y, t)
+fn on_message(&mut self, _from: u32, data: &[u8]) {
+    if let Some((pos, kind)) = read_spot(data) {
+        self.remember_enemy(pos, kind);
+    }
+}
 ```
 
 ## Coordination and communication
@@ -292,12 +299,14 @@ Each phase starts only after the gate before it passes. No dates are set yet.
 
 **First milestone (Phase 0):**
 
-- [ ] Deterministic Rust engine: a 2D arena, walls, movement and direct fire.
-- [ ] Wasmtime sandbox with fuel metering, plus `init`, `tick` and `on_message`.
-- [ ] Two unit types, tank and scout, with a 12-point budget.
-- [ ] Radio with range, a 1-tick delay and a 64-byte limit.
-- [ ] A Python SDK and two sample bots: a "lone wolf" and a "spotter pair".
-- [ ] A `supremacy run` command that writes a replay, and a basic viewer that plays it back.
-- [ ] A playtest that checks whether the spotter pair reliably beats the lone wolf. If it doesn't, coordination needs to be worth more before Phase 1.
+- [x] Deterministic Rust engine: a 2D arena, walls, movement and direct fire.
+- [x] Wasmtime sandbox with fuel metering, plus `init`, `tick` and `on_message`.
+- [x] Two unit types, tank and scout, with a 12-point budget.
+- [x] Radio with range, a 1-tick delay and a 64-byte limit.
+- [x] A Rust SDK and two sample bots: a "lone wolf" and a "spotter pair".
+- [x] A `supremacy run` command that writes a replay, and a basic viewer that plays it back.
+- [x] A playtest that checks whether the spotter pair reliably beats the lone wolf. If it doesn't, coordination needs to be worth more before Phase 1.
+
+Phase 0 is done; see `docs/implementation-plan.md` for results. Next comes Artillery, the first unit added after Phase 0.
 
 **Left out of the MVP:** accounts, the ladder, custom units, an in-match economy and team-against-team bluffing.
