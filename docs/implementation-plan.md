@@ -56,3 +56,18 @@ scripts/              build and check scripts
 - [x] **11. Docs.** README quickstart, CLAUDE.md build commands, final plan and log updates.
   - Verify: following the quickstart from a clean clone works.
   - Result: in a fresh clone, `build-bots.sh`, `cargo build --release`, `run --html`, `bench -n 50` (300 matches, 100%) and `check` all worked as written.
+
+## Artillery
+
+Decided in the 2026-12-16 decision review (log #14): Artillery is the next unit. It follows the design's roster row: long-range fire on known coordinates, unable to see its own targets, and it has to stop to fire. Starting numbers and other judgment calls are in the decisions log (#16).
+
+- [x] **A1. Engine: artillery and lobbed shells.** New unit kind with its stats and squad cost. `lob(target)` fires a shell at a point: it fails while reloading, while the unit is moving, outside the minimum and maximum range, or for units without a lobbed weapon. The shell flies over walls and units for a fixed time, then bursts at the target and damages every unit in the blast radius, friends included, with damage falling off toward the edge. Tanks and scouts cannot lob; artillery cannot use direct fire. Replays record the shot, the blast and the shell's landing point.
+  - Verify: tests that a shell clears a wall and lands at the target after the flight time, that blast damage falls off and hits friends, that `lob` is refused while moving, reloading and out of range, that other kinds cannot lob, and that squads with artillery pass the budget check.
+- [ ] **A2. Sandbox and ABI.** `lob(x, y)` host call and kind code 3, documented in `docs/bot-abi.md`.
+  - Verify: a WAT bot fires a lobbed shell through the sandbox.
+- [ ] **A3. Rust SDK.** `Kind::Artillery` with its stats, `lob(pos)`, and a helper to aim where a moving target will be when the shell lands.
+  - Verify: SDK unit tests.
+- [ ] **A4. Viewer.** Artillery units, lobbed shells with their landing point, and blasts.
+  - Verify: a headless Chromium screenshot of a replay with artillery fire, no console errors.
+- [ ] **A5. Sample bot and playtest.** A `barrage` bot (artillery, tank and scout; scouts spot, artillery shells the reports, the tank guards the artillery). Bench it against `lone_wolf` and `spotter_pair` on every map.
+  - Verify: `barrage` beats `lone_wolf` at least 70% on every map, and scores between 30% and 70% against `spotter_pair` overall, so artillery is worth having without being dominant. Results recorded here; tuning logged.

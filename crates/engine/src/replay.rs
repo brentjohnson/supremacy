@@ -25,6 +25,16 @@ pub enum Event {
         x: i64,
         y: i64,
     },
+    /// An artillery unit lobbed a shell at (tx, ty).
+    Lob {
+        unit: u32,
+        x: i64,
+        y: i64,
+        tx: i64,
+        ty: i64,
+    },
+    /// A lobbed shell burst at (x, y). Each unit it damaged gets a `Hit`.
+    Blast { shooter: u32, x: i64, y: i64 },
     /// A shell hit a wall or reached its range.
     ShellEnd { x: i64, y: i64 },
     /// A unit was destroyed.
@@ -69,6 +79,9 @@ pub struct FrameShell {
     pub x: i64,
     pub y: i64,
     pub heading: i32,
+    /// Landing point of a lobbed shell; absent for direct fire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<[i64; 2]>,
 }
 
 /// The state after a tick, plus the events of that tick.

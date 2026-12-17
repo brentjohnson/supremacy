@@ -14,16 +14,18 @@ pub const TICKS_PER_SECOND: u32 = 20;
 pub enum UnitKind {
     Tank,
     Scout,
+    Artillery,
 }
 
 impl UnitKind {
-    pub const ALL: [UnitKind; 2] = [UnitKind::Tank, UnitKind::Scout];
+    pub const ALL: [UnitKind; 3] = [UnitKind::Tank, UnitKind::Scout, UnitKind::Artillery];
 
     /// Numeric code used across the WASM boundary.
     pub fn code(self) -> i32 {
         match self {
             UnitKind::Tank => 1,
             UnitKind::Scout => 2,
+            UnitKind::Artillery => 3,
         }
     }
 
@@ -31,6 +33,7 @@ impl UnitKind {
         match self {
             UnitKind::Tank => "tank",
             UnitKind::Scout => "scout",
+            UnitKind::Artillery => "artillery",
         }
     }
 
@@ -42,6 +45,7 @@ impl UnitKind {
         match self {
             UnitKind::Tank => &TANK,
             UnitKind::Scout => &SCOUT,
+            UnitKind::Artillery => &ARTILLERY,
         }
     }
 }
@@ -78,11 +82,37 @@ pub fn check_squad(squad: &[UnitKind]) -> Result<u32, String> {
 pub struct WeaponStats {
     /// Maximum shell travel distance, mm.
     pub range: i64,
+    /// Damage of a direct hit, or at the center of a blast.
     pub damage: i32,
     /// Ticks between shots.
     pub reload: u32,
-    /// Shell speed, mm per tick.
+    /// Shell speed, mm per tick (direct fire only).
     pub shell_speed: i64,
+    /// Lobbed weapons fire at a point with `lob`, over walls and units;
+    /// direct-fire weapons fire along the aim heading with `fire`.
+    pub lobbed: bool,
+    /// Closest point a lobbed shell can target, mm.
+    pub min_range: i64,
+    /// Ticks a lobbed shell is in the air, whatever the distance.
+    pub flight_ticks: u32,
+    /// Blast radius of a lobbed shell, mm, measured from the blast to the
+    /// edge of a unit. Damage falls linearly from full at 0 to none here.
+    pub blast_radius: i64,
+}
+
+impl WeaponStats {
+    const fn direct(range: i64, damage: i32, reload: u32, shell_speed: i64) -> WeaponStats {
+        WeaponStats {
+            range,
+            damage,
+            reload,
+            shell_speed,
+            lobbed: false,
+            min_range: 0,
+            flight_ticks: 0,
+            blast_radius: 0,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -114,12 +144,7 @@ pub static TANK: Stats = Stats {
     radius: 3 * M,
     sensor_range: 150 * M,
     sensor_arc: 900,
-    weapon: WeaponStats {
-        range: 300 * M,
-        damage: 25,
-        reload: 30,
-        shell_speed: 150 * M / T,
-    },
+    weapon: WeaponStats::direct(300 * M, 25, 30, 150 * M / T),
 };
 
 pub static SCOUT: Stats = Stats {
@@ -130,11 +155,26 @@ pub static SCOUT: Stats = Stats {
     radius: 3 * M / 2,
     sensor_range: 400 * M,
     sensor_arc: 3600,
+    weapon: WeaponStats::direct(50 * M, 3, 5, 150 * M / T),
+};
+
+pub static ARTILLERY: Stats = Stats {
+    cost: 5,
+    max_hp: 80,
+    speed: 6 * M / T,
+    turn_rate: 300 / TICKS_PER_SECOND as i32, // 30 degrees per second
+    radius: 5 * M / 2,
+    sensor_range: 80 * M,
+    sensor_arc: 3600,
     weapon: WeaponStats {
-        range: 50 * M,
-        damage: 3,
-        reload: 5,
-        shell_speed: 150 * M / T,
+        range: 800 * M,
+        damage: 60,
+        reload: 4 * TICKS_PER_SECOND,
+        shell_speed: 0,
+        lobbed: true,
+        min_range: 100 * M,
+        flight_ticks: 2 * TICKS_PER_SECOND,
+        blast_radius: 15 * M,
     },
 };
 
@@ -154,5 +194,8 @@ mod tests {
         );
         assert!(check_squad(&[Scout; 5]).unwrap_err().contains("at most 4"));
         assert!(check_squad(&[]).is_err());
+        assert_eq!(check_squad(&[Artillery, Tank, Scout]), Ok(11));
+        assert_eq!(check_squad(&[Artillery, Artillery, Scout]), Ok(12));
+        assert!(check_squad(&[Artillery, Artillery, Tank]).is_err());
     }
 }

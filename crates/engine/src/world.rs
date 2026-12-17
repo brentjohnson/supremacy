@@ -100,6 +100,7 @@ pub struct Intents {
     pub drive: Option<(i32, i64)>,
     pub aim: Option<i32>,
     pub fire: Option<i64>,
+    pub lob: Option<Vec2>,
 }
 
 /// One scan contact.
@@ -193,10 +194,29 @@ impl UnitApi {
     /// Fire along the aim heading; the shell flies at most `range` mm.
     /// Returns false (and does nothing) while reloading.
     pub fn fire(&mut self, range: i64) -> bool {
-        if self.me().reload > 0 {
+        if self.me().reload > 0 || self.stats().weapon.lobbed {
             return false;
         }
         self.intents.fire = Some(range.clamp(0, self.stats().weapon.range));
+        true
+    }
+
+    /// Fire a lobbed shell at `target`. It flies over walls and units and
+    /// bursts there after the weapon's flight time. Returns false (and does
+    /// nothing) for units without a lobbed weapon, while reloading, while
+    /// moving (speed above 0 at the start of the tick), or when the target is
+    /// outside the arena or the weapon's minimum and maximum range.
+    pub fn lob(&mut self, target: Vec2) -> bool {
+        let me = self.me();
+        let w = &me.kind.stats().weapon;
+        let size = self.snap.map.size;
+        let inside = target.x >= 0 && target.y >= 0 && target.x <= size.x && target.y <= size.y;
+        let d2 = me.pos.dist2(target);
+        let in_range = d2 >= (w.min_range as i128).pow(2) && d2 <= (w.range as i128).pow(2);
+        if !w.lobbed || me.reload > 0 || me.speed != 0 || !inside || !in_range {
+            return false;
+        }
+        self.intents.lob = Some(target);
         true
     }
 
@@ -301,11 +321,31 @@ struct Shell {
     range: i64,
     speed: i64,
     damage: i32,
+    lob: Option<Lob>,
+}
+
+/// The arc of a lobbed shell: it lands at `target` after `flight` ticks.
+#[derive(Clone, Debug)]
+struct Lob {
+    target: Vec2,
+    flight: u32,
+    age: u32,
+    blast_radius: i64,
 }
 
 impl Shell {
+    /// The shell's position over the ground.
     fn pos(&self) -> Vec2 {
-        self.origin + Vec2::from_heading(self.heading, self.traveled)
+        match &self.lob {
+            None => self.origin + Vec2::from_heading(self.heading, self.traveled),
+            Some(l) => {
+                let (a, f) = (l.age as i64, l.flight as i64);
+                Vec2::new(
+                    self.origin.x + (l.target.x - self.origin.x) * a / f,
+                    self.origin.y + (l.target.y - self.origin.y) * a / f,
+                )
+            }
+        }
     }
 }
 
@@ -603,6 +643,7 @@ impl World {
                     range,
                     speed: w.shell_speed,
                     damage: w.damage,
+                    lob: None,
                 });
                 self.events.push(Event::Shot {
                     unit: u.public.id,
@@ -612,6 +653,64 @@ impl World {
                     range,
                 });
             }
+            if let Some(target) = api.intents.lob
+                && u.public.reload == 0
+            {
+                let w = &u.public.kind.stats().weapon;
+                u.public.reload = w.reload;
+                self.shells.push(Shell {
+                    owner: u.public.id,
+                    origin: u.public.pos,
+                    heading: 0,
+                    traveled: 0,
+                    range: 0,
+                    speed: 0,
+                    damage: w.damage,
+                    lob: Some(Lob {
+                        target,
+                        flight: w.flight_ticks.max(1),
+                        age: 0,
+                        blast_radius: w.blast_radius,
+                    }),
+                });
+                self.events.push(Event::Lob {
+                    unit: u.public.id,
+                    x: u.public.pos.x,
+                    y: u.public.pos.y,
+                    tx: target.x,
+                    ty: target.y,
+                });
+            }
+        }
+    }
+
+    /// A lobbed shell bursts: every living unit whose edge is within the
+    /// blast radius takes damage, falling linearly to 0 at the radius.
+    fn blast(&mut self, owner: u32, at: Vec2, damage: i32, radius: i64) {
+        self.events.push(Event::Blast {
+            shooter: owner,
+            x: at.x,
+            y: at.y,
+        });
+        for u in self.units.iter_mut().filter(|u| u.public.alive) {
+            let edge = (u.public.pos.dist2(at).max(0) as u128).isqrt() as i64
+                - u.public.kind.stats().radius;
+            let d = edge.max(0);
+            if d >= radius {
+                continue;
+            }
+            let dmg = (damage as i64 * (radius - d) / radius) as i32;
+            if dmg <= 0 {
+                continue;
+            }
+            u.public.hp -= dmg;
+            self.events.push(Event::Hit {
+                shooter: owner,
+                target: u.public.id,
+                damage: dmg,
+                x: at.x,
+                y: at.y,
+            });
         }
     }
 
@@ -645,7 +744,18 @@ impl World {
     /// edge or unit (other than its shooter) it touches, friend or foe.
     fn move_shells(&mut self) {
         let mut shells = std::mem::take(&mut self.shells);
+        let mut blasts = vec![];
         shells.retain_mut(|s| {
+            if let Some(l) = &mut s.lob {
+                // A shell fired this tick moves this tick too, so it bursts
+                // `flight` ticks after the one it was fired on.
+                l.age += 1;
+                if l.age > l.flight {
+                    blasts.push((s.owner, l.target, s.damage, l.blast_radius));
+                    return false;
+                }
+                return true;
+            }
             let end = (s.traveled + s.speed).min(s.range);
             while s.traveled < end {
                 s.traveled = (s.traveled + SHELL_SUBSTEP).min(end);
@@ -688,6 +798,9 @@ impl World {
             true
         });
         self.shells = shells;
+        for (owner, at, damage, radius) in blasts {
+            self.blast(owner, at, damage, radius);
+        }
     }
 
     /// Removes units with no HP left and counts down reloads. Units that die
@@ -771,6 +884,7 @@ impl World {
                         x: p.x,
                         y: p.y,
                         heading: s.heading,
+                        target: s.lob.as_ref().map(|l| [l.target.x, l.target.y]),
                     }
                 })
                 .collect(),
@@ -803,6 +917,10 @@ impl World {
         for s in &f.shells {
             for v in [s.x, s.y, s.heading as i64] {
                 mix(v);
+            }
+            if let Some([tx, ty]) = s.target {
+                mix(tx);
+                mix(ty);
             }
         }
         self.hash = h;
