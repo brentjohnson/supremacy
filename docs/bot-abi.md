@@ -21,7 +21,7 @@ A bot is a WebAssembly module with no WASI. Every unit runs its own instance of 
 | `sup_on_message` | `(from, len: i32) -> ()` | no | once per message received, before `sup_tick` |
 | `sup_msg_buf` | `() -> i32` | with `sup_on_message` | once per instance; returns the address of a 64-byte buffer the host writes each message into |
 
-Unit kinds: 1 = tank, 2 = scout.
+Unit kinds: 1 = tank, 2 = scout, 3 = artillery.
 
 ## Imports (module `sup`)
 
@@ -34,7 +34,8 @@ Unit kinds: 1 = tank, 2 = scout.
 | `team_member` | `(i: i32) -> i32` | Id of the team's i-th unit, or -1. |
 | `drive` | `(heading, speed: i32)` | Steer toward a heading at a speed (clamped to top speed). Turning is limited by turn rate. |
 | `aim` | `(heading: i32)` | Point the weapon. |
-| `fire` | `(range: i32) -> i32` | Fire along the aim heading. Returns 1 if the shot is queued, 0 while reloading. |
+| `fire` | `(range: i32) -> i32` | Fire along the aim heading. Returns 1 if the shot is queued, 0 while reloading or for artillery (which can only lob). |
+| `lob` | `(x, y: i32) -> i32` | Artillery only: fire a shell at the point (x, y) in mm. It flies over walls and units and bursts 2 s later, damaging every unit within 15 m of the point, friends included. Returns 1 if queued; 0 for other kinds, while reloading, while moving (speed above 0 at the start of the tick), outside the arena, or closer than 100 m or farther than 800 m. |
 | `scan` | `(heading, arc, out, max: i32) -> i32` | Writes up to `max` contacts to `out`, nearest first, and returns how many were found. |
 | `send` | `(to, ptr, len: i32) -> i32` | Message one teammate. |
 | `broadcast` | `(ptr, len: i32) -> i32` | Message all teammates in range. |

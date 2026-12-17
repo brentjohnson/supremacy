@@ -193,3 +193,50 @@ fn unknown_imports_and_missing_exports_are_rejected() {
     let no_tick = r#"(module (memory (export "memory") 1))"#;
     assert!(BotProgram::new(&e, no_tick.as_bytes()).is_err());
 }
+
+#[test]
+fn artillery_lobs_through_the_sandbox() {
+    // Lobs at a point 300 m east of itself every tick; logs "ok" when queued.
+    let p = program(
+        r#"(module
+          (import "sup" "lob" (func $lob (param i32 i32) (result i32)))
+          (import "sup" "me_x" (func $x (result i32)))
+          (import "sup" "me_y" (func $y (result i32)))
+          (import "sup" "log" (func $log (param i32 i32)))
+          (memory (export "memory") 1)
+          (data (i32.const 0) "ok")
+          (func (export "sup_tick")
+            (if (call $lob (i32.add (call $x) (i32.const 300000)) (call $y))
+              (then (call $log (i32.const 0) (i32.const 2))))))"#,
+    );
+    let mut w = World::new(
+        Map::open(1000),
+        [
+            TeamSetup {
+                name: "a".into(),
+                units: vec![(
+                    UnitKind::Artillery,
+                    Box::new(p.brain().unwrap()) as Box<dyn Brain>,
+                )],
+            },
+            TeamSetup {
+                name: "b".into(),
+                units: vec![(
+                    UnitKind::Tank,
+                    Box::new(program(IDLE).brain().unwrap()) as Box<dyn Brain>,
+                )],
+            },
+        ],
+        3,
+        Config::default(),
+    );
+    let frames: Vec<Frame> = (0..100).map(|_| w.step()).collect();
+    // Queued on the first tick and again once the 4 s reload is over.
+    assert_eq!(logs(&frames, 0).len(), 2);
+    let blasts = frames
+        .iter()
+        .flat_map(|f| &f.events)
+        .filter(|e| matches!(e, Event::Blast { .. }))
+        .count();
+    assert_eq!(blasts, 1, "the second shell is still in the air");
+}

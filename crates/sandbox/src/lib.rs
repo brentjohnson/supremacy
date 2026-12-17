@@ -67,6 +67,7 @@ pub const ABI_IMPORTS: &[&str] = &[
     "wall_count",
     "wall",
     "fuel_left",
+    "lob",
 ];
 
 /// Creates a Wasmtime engine configured for deterministic, metered bots.
@@ -397,6 +398,14 @@ fn linker(engine: &Engine) -> anyhow::Result<Linker<Host>> {
         "fire",
         |mut c: Caller<'_, Host>, range: i32| -> wasmtime::Result<i32> {
             Ok(enter(&mut c, HOST_CALL_FUEL)?.fire(range as i64) as i32)
+        },
+    )?;
+    l.func_wrap(
+        "sup",
+        "lob",
+        |mut c: Caller<'_, Host>, x: i32, y: i32| -> wasmtime::Result<i32> {
+            let target = supremacy_engine::Vec2::new(x as i64, y as i64);
+            Ok(enter(&mut c, HOST_CALL_FUEL)?.lob(target) as i32)
         },
     )?;
     l.func_wrap(
