@@ -181,8 +181,8 @@ mod tests {
     #[test]
     fn blast_clear_keeps_friends_out_of_the_blast() {
         let at = Vec2::new(0.0, 0.0);
-        assert!(blast_clear(at, &[Vec2::new(20.0, 0.0)], 3.0));
-        assert!(!blast_clear(at, &[Vec2::new(17.0, 0.0)], 3.0));
+        assert!(blast_clear(at, &[Vec2::new(16.0, 0.0)], 3.0));
+        assert!(!blast_clear(at, &[Vec2::new(14.0, 0.0)], 3.0));
         assert!(blast_clear(at, &[], 3.0));
     }
 

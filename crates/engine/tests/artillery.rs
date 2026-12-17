@@ -106,8 +106,8 @@ fn blast_damage_falls_off_and_hits_friends() {
             _ => None,
         })
         .collect();
-    // 60 * (15 - d) / 15 for edge distance d in meters.
-    assert_eq!(hits, [(1, 26), (2, 46)]);
+    // 40 * (12 - d) / 12 for edge distance d in meters.
+    assert_eq!(hits, [(1, 11), (2, 28)]);
     assert_eq!(w.unit(3).hp, UnitKind::Tank.stats().max_hp);
 }
 

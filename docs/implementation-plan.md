@@ -69,5 +69,15 @@ Decided in the 2026-12-16 decision review (log #14): Artillery is the next unit.
   - Verify: SDK unit tests.
 - [x] **A4. Viewer.** Artillery units, lobbed shells with their landing point, and blasts.
   - Verify: a headless Chromium screenshot of a replay with artillery fire, no console errors.
-- [ ] **A5. Sample bot and playtest.** A `barrage` bot (artillery, tank and scout; scouts spot, artillery shells the reports, the tank guards the artillery). Bench it against `lone_wolf` and `spotter_pair` on every map.
+- [x] **A5. Sample bot and playtest.** A `barrage` bot (artillery, tank and scout; scouts spot, artillery shells the reports, the tank guards the artillery). Bench it against `lone_wolf` and `spotter_pair` on every map.
   - Verify: `barrage` beats `lone_wolf` at least 70% on every map, and scores between 30% and 70% against `spotter_pair` overall, so artillery is worth having without being dominant. Results recorded here; tuning logged.
+  - Result: **passed.** 100 seeds per map, both sides (200 matches per map), after tuning (decision #18):
+
+    | Matchup | open | pillars | ridge | Overall |
+    | --- | --- | --- | --- | --- |
+    | `barrage` vs `lone_wolf` | 100.0% | 92.0% | 97.0% | 96.3% |
+    | `barrage` vs `spotter_pair` | 53.5% | 38.0% | 53.0% | 48.2% |
+    | Control: same squad run by `lone_wolf` (no radio) vs `lone_wolf` | 6.0% | 9.0% | 8.0% | 7.7% |
+    | `spotter_pair` vs `lone_wolf` (unchanged) | 100.0% | 99.0% | 100.0% | 99.7% |
+
+    No crashes or fuel-outs. With the design's starting numbers (60 damage, 4 s reload, 15 m blast) `barrage` beat `spotter_pair` 78.9%: its artillery did about 450 damage a match, nearly the enemy's whole 480 HP, because tanks holding a standoff distance are easy targets. The control shows the design's intent holds: artillery without spotters is nearly worthless. `pillars` favors the tank-heavy squad, likely because walls break up the scouts' view and radio relays.

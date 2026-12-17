@@ -168,13 +168,13 @@ pub static ARTILLERY: Stats = Stats {
     sensor_arc: 3600,
     weapon: WeaponStats {
         range: 800 * M,
-        damage: 60,
-        reload: 4 * TICKS_PER_SECOND,
+        damage: 40,
+        reload: 5 * TICKS_PER_SECOND,
         shell_speed: 0,
         lobbed: true,
         min_range: 100 * M,
         flight_ticks: 2 * TICKS_PER_SECOND,
-        blast_radius: 15 * M,
+        blast_radius: 12 * M,
     },
 };
 

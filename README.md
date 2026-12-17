@@ -2,7 +2,7 @@
 
 A programming game where you write code for a squad of robots — scouts, tanks, artillery, engineers, drones and a commander — then watch them fight another team on their own. It grows out of the classic [Crobots](https://en.wikipedia.org/wiki/Crobots), adding several unit types and radio-based coordination.
 
-Read the [game design document](docs/game-design.md). **Phase 0**, the prototype, is playable now: a deterministic engine, a WebAssembly sandbox for bots, a Rust bot SDK, two sample bots, a command-line tool and a replay viewer. Phase 0 has two unit types, tanks and scouts.
+Read the [game design document](docs/game-design.md). **Phase 0**, the prototype, is playable now: a deterministic engine, a WebAssembly sandbox for bots, a Rust bot SDK, two sample bots, a command-line tool and a replay viewer. Units so far: tanks, scouts and artillery.
 
 ![Replay viewer](docs/images/viewer.png)
 
@@ -59,7 +59,7 @@ One program runs on every unit; each unit checks its own kind. The SDK (`sdk/rus
 | `crates/sandbox` | Runs bots as WebAssembly with fuel and memory limits |
 | `crates/cli` | The `supremacy` command |
 | `sdk/rust` | Rust SDK for writing bots |
-| `bots/` | Sample bots: `lone_wolf` (no radio) and `spotter_pair` (scouts spot for tanks) |
+| `bots/` | Sample bots: `lone_wolf` (no radio) and `spotter_pair` (scouts spot for tanks and artillery); `barrage` runs `spotter_pair` with an artillery squad |
 | `maps/` | Arena maps: `open`, `pillars`, `ridge` |
 | `viewer/` | Single-file HTML replay viewer |
 | `docs/` | Design, implementation plan, decisions log, bot ABI |

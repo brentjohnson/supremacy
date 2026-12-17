@@ -35,7 +35,7 @@ Unit kinds: 1 = tank, 2 = scout, 3 = artillery.
 | `drive` | `(heading, speed: i32)` | Steer toward a heading at a speed (clamped to top speed). Turning is limited by turn rate. |
 | `aim` | `(heading: i32)` | Point the weapon. |
 | `fire` | `(range: i32) -> i32` | Fire along the aim heading. Returns 1 if the shot is queued, 0 while reloading or for artillery (which can only lob). |
-| `lob` | `(x, y: i32) -> i32` | Artillery only: fire a shell at the point (x, y) in mm. It flies over walls and units and bursts 2 s later, damaging every unit within 15 m of the point, friends included. Returns 1 if queued; 0 for other kinds, while reloading, while moving (speed above 0 at the start of the tick), outside the arena, or closer than 100 m or farther than 800 m. |
+| `lob` | `(x, y: i32) -> i32` | Artillery only: fire a shell at the point (x, y) in mm. It flies over walls and units and bursts 2 s later, damaging every unit within 12 m of the point (40 at the center, falling to 0), friends included. Returns 1 if queued; 0 for other kinds, while reloading, while moving (speed above 0 at the start of the tick), outside the arena, or closer than 100 m or farther than 800 m. |
 | `scan` | `(heading, arc, out, max: i32) -> i32` | Writes up to `max` contacts to `out`, nearest first, and returns how many were found. |
 | `send` | `(to, ptr, len: i32) -> i32` | Message one teammate. |
 | `broadcast` | `(ptr, len: i32) -> i32` | Message all teammates in range. |

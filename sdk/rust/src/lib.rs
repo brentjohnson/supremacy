@@ -215,8 +215,8 @@ impl Kind {
 /// Seconds between firing a lobbed shell and its blast.
 pub const LOB_FLIGHT: f32 = 2.0;
 /// Blast radius of a lobbed shell, m, measured to the edge of a unit.
-/// Damage falls from 60 at the center to 0 here, friends included.
-pub const BLAST_RADIUS: f32 = 15.0;
+/// Damage falls from 40 at the center to 0 here, friends included.
+pub const BLAST_RADIUS: f32 = 12.0;
 
 /// Direct-fire shell speed, m/s (tank and scout).
 pub const SHELL_SPEED: f32 = 150.0;

@@ -230,8 +230,8 @@ fn artillery_lobs_through_the_sandbox() {
         3,
         Config::default(),
     );
-    let frames: Vec<Frame> = (0..100).map(|_| w.step()).collect();
-    // Queued on the first tick and again once the 4 s reload is over.
+    let frames: Vec<Frame> = (0..130).map(|_| w.step()).collect();
+    // Queued on the first tick and again once the 5 s reload is over.
     assert_eq!(logs(&frames, 0).len(), 2);
     let blasts = frames
         .iter()
