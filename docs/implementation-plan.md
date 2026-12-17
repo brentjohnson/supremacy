@@ -89,7 +89,17 @@ Next after Artillery (chosen 2026-12-16): make it easy for a new player to write
 - [x] **F1. `supremacy new`.** Creates a ready-to-build bot project: `Cargo.toml` (the SDK as a dependency, built for WebAssembly), `team.toml`, and a short, commented starter bot that scans, shoots, and shares sightings over the radio. The starter lives in the repo as `bots/starter`, so every check compiles and lints it.
   - Verify: a CLI test creates a project and checks its files; a project created outside the repo builds, passes `supremacy check`, and plays a match with no crashes or fuel-outs.
   - Result: **passed.** The CLI test checks every file, that `src/lib.rs` is `bots/starter`'s source, the SDK path, and that existing directories and bad names are refused. A project created in a scratch directory built in under a second, passed `check`, and beat `lone_wolf` 82.1% over 120 matches with no crashes or fuel-outs. A copy of the binary outside the repo fell back to the GitHub SDK, and that project built too. Starter vs sample bots (50 seeds, both sides): 78.7% against `lone_wolf`, 1.3% against `spotter_pair`.
-- [ ] **F2. `supremacy league`.** A round-robin between any number of teams: every pair plays a bench (every map, both sides), and teams are ranked by their average score against the others, with a head-to-head table.
+- [x] **F2. `supremacy league`.** A round-robin between any number of teams: every pair plays a bench (every map, both sides), and teams are ranked by their average score against the others, with a head-to-head table.
   - Verify: a CLI test runs a small league; a league of the four sample teams gives results consistent with the earlier bench numbers.
+  - Result: **passed.** The CLI test runs a three-team league and checks that duplicate team names are refused. `supremacy league` with the four sample teams, 50 seeds per map, both sides (1,800 matches in 6.8 s):
+
+    | Rank | Team | Score | vs `spotter_pair` | vs `barrage` | vs `starter` | vs `lone_wolf` |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 1 | `spotter_pair` | 82.8% | - | 49.7% | 98.7% | 100.0% |
+    | 2 | `barrage` | 82.0% | 50.3% | - | 98.0% | 97.7% |
+    | 3 | `starter` | 27.3% | 1.3% | 2.0% | - | 78.7% |
+    | 4 | `lone_wolf` | 7.9% | 0.0% | 2.3% | 21.3% | - |
+
+    These agree with the step 10, A5 and F1 benches (99.7%, 48.2% and 78.7%). No crashes or fuel-outs.
 - [ ] **F3. Tutorial.** `docs/first-bot.md`: install, create a bot, build, check, watch a match, change the strategy, measure it with `bench` and `league`. Linked from the README.
   - Verify: following the tutorial from a clean clone works as written, including its example change.

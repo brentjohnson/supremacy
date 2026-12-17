@@ -261,6 +261,110 @@ pub fn bench(
     })
 }
 
+impl Record {
+    /// The same games from the other team's point of view.
+    pub fn flipped(&self) -> Record {
+        Record {
+            wins: self.losses,
+            losses: self.wins,
+            ..self.clone()
+        }
+    }
+
+    fn merge(&mut self, o: &Record) {
+        self.wins += o.wins;
+        self.draws += o.draws;
+        self.losses += o.losses;
+        self.timeouts += o.timeouts;
+    }
+}
+
+/// Results of [`league`]: every pair of teams benched against each other.
+pub struct LeagueReport {
+    pub names: Vec<String>,
+    /// `records[i][j]`: team i against team j, from i's point of view. The
+    /// diagonal is empty.
+    pub records: Vec<Vec<Record>>,
+    /// Crashes and fuel-outs per team, summed over all its matches.
+    pub crashes: Vec<u32>,
+    pub fuel_outs: Vec<u32>,
+}
+
+impl LeagueReport {
+    /// Team i's score averaged over its opponents, each weighted equally.
+    pub fn average(&self, i: usize) -> f64 {
+        let others = self.names.len().saturating_sub(1).max(1);
+        (0..self.names.len())
+            .filter(|&j| j != i)
+            .map(|j| self.records[i][j].score())
+            .sum::<f64>()
+            / others as f64
+    }
+
+    /// Team i's games against everyone.
+    pub fn overall(&self, i: usize) -> Record {
+        let mut r = Record::default();
+        for (j, rec) in self.records[i].iter().enumerate() {
+            if j != i {
+                r.merge(rec);
+            }
+        }
+        r
+    }
+
+    /// Team indexes, best average score first (ties by name).
+    pub fn ranking(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..self.names.len()).collect();
+        order.sort_by(|&a, &b| {
+            self.average(b)
+                .total_cmp(&self.average(a))
+                .then_with(|| self.names[a].cmp(&self.names[b]))
+        });
+        order
+    }
+}
+
+/// A round-robin: [`bench`] between every pair of teams.
+pub fn league(
+    teams: &[Team],
+    maps: &[Map],
+    n: u64,
+    max_ticks: u64,
+    threads: usize,
+) -> anyhow::Result<LeagueReport> {
+    if teams.len() < 2 {
+        bail!("a league needs at least two teams");
+    }
+    for (i, t) in teams.iter().enumerate() {
+        if teams[..i].iter().any(|o| o.name == t.name) {
+            bail!(
+                "two teams are named {:?}; give each team its own name",
+                t.name
+            );
+        }
+    }
+    let k = teams.len();
+    let mut report = LeagueReport {
+        names: teams.iter().map(|t| t.name.clone()).collect(),
+        records: vec![vec![Record::default(); k]; k],
+        crashes: vec![0; k],
+        fuel_outs: vec![0; k],
+    };
+    for i in 0..k {
+        for j in i + 1..k {
+            let b = bench(&teams[i], &teams[j], maps, n, max_ticks, threads)?;
+            let total = b.total();
+            report.records[j][i] = total.flipped();
+            report.records[i][j] = total;
+            for (t, who) in [i, j].into_iter().enumerate() {
+                report.crashes[who] += b.crashes[t];
+                report.fuel_outs[who] += b.fuel_outs[t];
+            }
+        }
+    }
+    Ok(report)
+}
+
 /// Builds a self-contained HTML page that plays back `replay`.
 pub fn replay_html(replay: &Replay) -> anyhow::Result<String> {
     let json = serde_json::to_string(replay)?;

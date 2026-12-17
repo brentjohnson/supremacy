@@ -57,6 +57,23 @@ enum Command {
         #[arg(long)]
         threads: Option<usize>,
     },
+    /// Round-robin: bench every pair of teams and rank them.
+    League {
+        /// Team manifests (at least two).
+        #[arg(required = true, num_args = 2..)]
+        teams: Vec<PathBuf>,
+        /// Seeds per map for each pair; every seed is played from both sides.
+        #[arg(short, long, default_value_t = 20)]
+        n: u64,
+        /// Comma-separated map names (default: every map).
+        #[arg(long, value_delimiter = ',')]
+        maps: Vec<String>,
+        #[arg(long, default_value_t = 6000)]
+        ticks: u64,
+        /// Worker threads (default: all cores).
+        #[arg(long)]
+        threads: Option<usize>,
+    },
     /// Validate team manifests: squad budget, bot loads.
     Check {
         #[arg(required = true)]
@@ -94,6 +111,22 @@ fn main() {
 fn random_seed() -> u64 {
     use std::hash::{BuildHasher, RandomState};
     RandomState::new().hash_one(std::time::SystemTime::now()) % 1_000_000
+}
+
+/// The maps named on the command line, or every map.
+fn pick_maps(
+    names: &[String],
+    maps_dir: &std::path::Path,
+) -> anyhow::Result<Vec<supremacy_engine::Map>> {
+    if names.is_empty() {
+        all_maps(maps_dir)
+    } else {
+        names.iter().map(|m| load_map(m, maps_dir)).collect()
+    }
+}
+
+fn pick_threads(threads: Option<usize>) -> usize {
+    threads.unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get()))
 }
 
 fn run(cli: Cli) -> anyhow::Result<()> {
@@ -159,15 +192,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         } => {
             let e = engine()?;
             let (a, b) = (Team::load(&e, &a)?, Team::load(&e, &b)?);
-            let maps = if maps.is_empty() {
-                all_maps(&maps_dir)?
-            } else {
-                maps.iter()
-                    .map(|m| load_map(m, &maps_dir))
-                    .collect::<anyhow::Result<_>>()?
-            };
-            let threads = threads
-                .unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get()));
+            let maps = pick_maps(&maps, &maps_dir)?;
+            let threads = pick_threads(threads);
             let started = std::time::Instant::now();
             let report = bench(&a, &b, &maps, n, ticks, threads)?;
             println!("{} vs {}: {} seeds per map, both sides", a.name, b.name, n);
@@ -202,6 +228,84 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             println!(
                 "{} matches in {:.1} s",
                 report.total().games(),
+                started.elapsed().as_secs_f64()
+            );
+        }
+        Command::League {
+            teams,
+            n,
+            maps,
+            ticks,
+            threads,
+        } => {
+            let e = engine()?;
+            let teams = teams
+                .iter()
+                .map(|p| Team::load(&e, p))
+                .collect::<anyhow::Result<Vec<_>>>()?;
+            let maps = pick_maps(&maps, &maps_dir)?;
+            let threads = pick_threads(threads);
+            let started = std::time::Instant::now();
+            let report = league(&teams, &maps, n, ticks, threads)?;
+            let map_names: Vec<&str> = maps.iter().map(|m| m.name.as_str()).collect();
+            println!(
+                "league of {} teams: {} seeds per map ({}), both sides",
+                teams.len(),
+                n,
+                map_names.join(", ")
+            );
+            let w = report
+                .names
+                .iter()
+                .map(|n| n.len())
+                .max()
+                .unwrap_or(4)
+                .max(4);
+            println!(
+                "{:<4} {:<w$} {:>6} {:>5} {:>6} {:>6} {:>8} {:>9}",
+                "rank", "team", "score", "wins", "draws", "losses", "crashes", "fuel-outs"
+            );
+            let order = report.ranking();
+            for (rank, &i) in order.iter().enumerate() {
+                let r = report.overall(i);
+                println!(
+                    "{:<4} {:<w$} {:>5.1}% {:>5} {:>6} {:>6} {:>8} {:>9}",
+                    rank + 1,
+                    report.names[i],
+                    report.average(i) * 100.0,
+                    r.wins,
+                    r.draws,
+                    r.losses,
+                    report.crashes[i],
+                    report.fuel_outs[i]
+                );
+            }
+            println!();
+            println!("head to head (the row team's score against the column team):");
+            let cw = w.max(6);
+            print!("{:<w$}", "");
+            for &j in &order {
+                print!(" {:>cw$}", report.names[j]);
+            }
+            println!();
+            for &i in &order {
+                print!("{:<w$}", report.names[i]);
+                for &j in &order {
+                    if i == j {
+                        print!(" {:>cw$}", "-");
+                    } else {
+                        let pct = format!("{:.1}%", report.records[i][j].score() * 100.0);
+                        print!(" {pct:>cw$}");
+                    }
+                }
+                println!();
+            }
+            let games: u32 = (0..teams.len())
+                .map(|i| report.overall(i).games())
+                .sum::<u32>()
+                / 2;
+            println!(
+                "{games} matches in {:.1} s",
                 started.elapsed().as_secs_f64()
             );
         }

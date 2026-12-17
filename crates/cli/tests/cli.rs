@@ -179,3 +179,27 @@ fn new_creates_a_bot_project() {
     assert!(!ok && out.contains("bad bot name"), "{out}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn league_ranks_every_team() {
+    let (ok, out) = supremacy(&[
+        "league",
+        A,
+        B,
+        "bots/starter/team.toml",
+        "-n",
+        "1",
+        "--maps",
+        "open",
+        "--ticks",
+        "600",
+    ]);
+    assert!(ok, "{out}");
+    for name in ["spotter-pair", "lone-wolf", "starter", "head to head"] {
+        assert!(out.contains(name), "{name}: {out}");
+    }
+    // 3 pairs x 1 map x 1 seed x 2 sides.
+    assert!(out.contains("6 matches"), "{out}");
+    let (ok, out) = supremacy(&["league", A, A]);
+    assert!(!ok && out.contains("two teams are named"), "{out}");
+}
