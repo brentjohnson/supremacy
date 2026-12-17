@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use supremacy_sdk::nav::Nav;
-use supremacy_sdk::util::{Track, lead, line_clear};
+use supremacy_sdk::util::{Track, lead, line_clear, lob_lead};
 use supremacy_sdk::*;
 
 struct LoneWolf {
@@ -43,7 +43,7 @@ impl Bot for LoneWolf {
                 self.sweep = (self.sweep + 80.0) % 360.0;
                 (self.sweep, 90.0)
             }
-            Kind::Scout => (0.0, 360.0),
+            Kind::Scout | Kind::Artillery => (0.0, 360.0),
         };
         let mut friends = Vec::new();
         for c in scan(dir, arc) {
@@ -82,7 +82,23 @@ impl Bot for LoneWolf {
         let close_enough = match me.kind {
             Kind::Tank => 100.0,
             Kind::Scout => 30.0,
+            // Artillery sees only 80 m but cannot fire closer than 100 m:
+            // alone, it can only back off and shell what it last saw.
+            Kind::Artillery => 0.0,
         };
+        if me.kind == Kind::Artillery {
+            let aim_at = lob_lead(p, t.vel);
+            if d < 120.0 {
+                let away = me.pos - p;
+                let goal = me.pos + away * (60.0 / away.length().max(1.0));
+                self.nav.go(&me, goal, me.kind.top_speed(), now);
+            } else if me.speed == 0.0 {
+                lob(aim_at);
+            } else {
+                stop();
+            }
+            return;
+        }
         if d > close_enough {
             self.nav.go(&me, p, me.kind.top_speed(), now);
         } else {

@@ -1,0 +1,5 @@
+# Artillery shells what the scout reports while the tank holds the front.
+# Runs the spotter_pair program, which plays every unit kind.
+name = "barrage"
+wasm = "../target/wasm32-unknown-unknown/release/spotter_pair.wasm"
+squad = ["artillery", "tank", "scout"]

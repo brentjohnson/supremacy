@@ -1,16 +1,20 @@
 //! Spotter pair: scouts find the enemy and radio positions; tanks shoot from
-//! beyond the enemy's sensor range using those reports.
+//! beyond the enemy's sensor range using those reports, and artillery shells
+//! reported positions from far behind the tanks.
+//!
+//! The same program runs the `spotter-pair` squad (2 tanks, 2 scouts) and the
+//! `barrage` squad (artillery, tank, scout).
 //!
 //! Messages (all positions in centimeters, see `util::Writer::pos`):
 //!
 //! - `SPOT`: type, sender position, count, then per enemy: id (u16), kind (u8),
 //!   position. At most 4 enemies per message.
 //! - `POS`: type, sender position, sender kind. Lets scouts know where the
-//!   tanks are.
+//!   tanks and artillery are.
 
 use std::collections::BTreeMap;
 use supremacy_sdk::nav::Nav;
-use supremacy_sdk::util::{Reader, Track, Writer, lead, line_clear};
+use supremacy_sdk::util::{Reader, Track, Writer, blast_clear, lead, line_clear, lob_lead};
 use supremacy_sdk::*;
 
 const SPOT: u8 = 1;
@@ -24,6 +28,13 @@ const TANK_STANDOFF: f32 = 210.0;
 const SCOUT_STANDOFF: f32 = 190.0;
 /// Scouts stay this close to their tanks so the radio reaches them.
 const SCOUT_LEASH: f32 = 240.0;
+/// Artillery keeps this far behind its tanks.
+const ARTILLERY_TRAIL: f32 = 80.0;
+/// Artillery backs away from enemies closer than this (its minimum range is
+/// 100 m and it only sees 80 m).
+const ARTILLERY_DANGER: f32 = 140.0;
+/// Artillery only shells reports at most this old, ticks.
+const ARTILLERY_MAX_AGE: u32 = 6;
 
 struct SpotterPair {
     index: usize,
@@ -38,11 +49,16 @@ fn kind_code(k: Kind) -> u8 {
     match k {
         Kind::Tank => 1,
         Kind::Scout => 2,
+        Kind::Artillery => 3,
     }
 }
 
 fn kind_from(c: u8) -> Kind {
-    if c == 2 { Kind::Scout } else { Kind::Tank }
+    match c {
+        2 => Kind::Scout,
+        3 => Kind::Artillery,
+        _ => Kind::Tank,
+    }
 }
 
 impl SpotterPair {
@@ -61,11 +77,16 @@ impl SpotterPair {
             .collect()
     }
 
+    /// Center of the heavy units (tanks and artillery) the scouts stay near.
     fn tanks_center(&self, now: u32) -> Option<Vec2> {
+        self.center_of(now, &[Kind::Tank, Kind::Artillery])
+    }
+
+    fn center_of(&self, now: u32, kinds: &[Kind]) -> Option<Vec2> {
         let tanks: Vec<Vec2> = self
             .friends
             .values()
-            .filter(|f| f.2 == Kind::Tank && now.saturating_sub(f.1) <= 40)
+            .filter(|f| kinds.contains(&f.2) && now.saturating_sub(f.1) <= 40)
             .map(|f| f.0)
             .collect();
         if tanks.is_empty() {
@@ -178,6 +199,67 @@ impl SpotterPair {
         }
     }
 
+    fn artillery(&mut self, me: &Me, now: u32) {
+        let top = Kind::Artillery.top_speed();
+        // Helpless up close: back away from anything near.
+        if let Some(e) = self.nearest_enemy(me.pos, now, 20)
+            && me.pos.dist(e.predict(now)) < ARTILLERY_DANGER
+        {
+            let away = me.pos - e.predict(now);
+            let goal = me.pos + away * (60.0 / away.length().max(1.0));
+            self.nav.go(me, goal, top, now);
+            return;
+        }
+
+        // Shell the freshest reported enemy where it will be at the blast,
+        // preferring tanks, as long as no friend is inside the blast.
+        let friends = self.friend_positions(now);
+        let (lo, hi) = (
+            Kind::Artillery.min_range() + 2.0,
+            Kind::Artillery.weapon_range() - 2.0,
+        );
+        let target = self
+            .enemies
+            .values()
+            .filter(|t| t.age(now) <= ARTILLERY_MAX_AGE)
+            .map(|t| (t, lob_lead(t.predict(now), t.vel)))
+            .filter(|(_, p)| (lo..=hi).contains(&me.pos.dist(*p)))
+            .filter(|(_, p)| blast_clear(*p, &friends, 4.0))
+            .min_by(|a, b| {
+                let score = |(t, p): &(&Track, Vec2)| {
+                    me.pos.dist(*p) + if t.kind == Kind::Tank { 0.0 } else { 200.0 }
+                };
+                score(a).total_cmp(&score(b))
+            })
+            .map(|(_, p)| p);
+        if let Some(p) = target {
+            // Must be stopped at the start of a tick to fire.
+            if me.speed == 0.0 && me.reload == 0 {
+                lob(p);
+            }
+            stop();
+            return;
+        }
+
+        // Nothing to shoot: trail behind the tanks, or edge toward the enemy.
+        let enemy_side = self.enemy_side(me);
+        let goal = match self.center_of(now, &[Kind::Tank]) {
+            Some(c) => {
+                let back = c - enemy_side;
+                c + back * (ARTILLERY_TRAIL / back.length().max(1.0))
+            }
+            None => {
+                let back = me.pos - enemy_side;
+                enemy_side + back * (500.0 / back.length().max(1.0))
+            }
+        };
+        if me.pos.dist(goal) > 10.0 {
+            self.nav.go(me, goal, top, now);
+        } else {
+            stop();
+        }
+    }
+
     fn tank(&mut self, me: &Me, now: u32) {
         let target = self.nearest_enemy(me.pos, now, 12);
         let last_known = self.nearest_enemy(me.pos, now, 200);
@@ -267,7 +349,7 @@ impl Bot for SpotterPair {
                 self.sweep = (self.sweep + 80.0) % 360.0;
                 (self.sweep, 90.0)
             }
-            Kind::Scout => (0.0, 360.0),
+            Kind::Scout | Kind::Artillery => (0.0, 360.0),
         };
         for c in scan(dir, arc) {
             if c.enemy {
@@ -294,6 +376,14 @@ impl Bot for SpotterPair {
                     let _ = broadcast(&w.buf);
                 }
                 self.tank(&me, now);
+            }
+            Kind::Artillery => {
+                if now.is_multiple_of(10) {
+                    let mut w = Writer::new();
+                    w.u8(POS).pos(me.pos).u8(kind_code(me.kind));
+                    let _ = broadcast(&w.buf);
+                }
+                self.artillery(&me, now);
             }
         }
     }

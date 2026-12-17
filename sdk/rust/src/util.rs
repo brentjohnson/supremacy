@@ -1,7 +1,7 @@
 //! Helpers most bots need: tracking moving targets, leading shots, checking
 //! the line of fire, and packing radio messages.
 
-use crate::{Kind, SHELL_SPEED, TICKS_PER_SECOND, Vec2};
+use crate::{BLAST_RADIUS, Kind, LOB_FLIGHT, SHELL_SPEED, TICKS_PER_SECOND, Vec2};
 
 /// Longest time [`Track::predict`] extrapolates past a sighting, seconds.
 pub const MAX_EXTRAPOLATION: f32 = 1.5;
@@ -63,6 +63,19 @@ pub fn lead(from: Vec2, pos: Vec2, vel: Vec2) -> Vec2 {
         aim = pos + vel * t;
     }
     aim
+}
+
+/// Where to lob a shell at a unit now at `pos` moving at `vel` (m/s): where
+/// it will be when the shell bursts. Includes the tick between firing and
+/// the shell's first move.
+pub fn lob_lead(pos: Vec2, vel: Vec2) -> Vec2 {
+    pos + vel * (LOB_FLIGHT + 1.0 / TICKS_PER_SECOND)
+}
+
+/// True if no friendly position (with its unit radius, `margin`) is inside
+/// the blast of a shell landing at `at`.
+pub fn blast_clear(at: Vec2, friends: &[Vec2], margin: f32) -> bool {
+    friends.iter().all(|&f| f.dist(at) - margin >= BLAST_RADIUS)
 }
 
 /// Distance from `p` to the segment `a..b`.
@@ -158,6 +171,20 @@ impl<'a> Reader<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lob_lead_aims_at_the_blast_time() {
+        let p = lob_lead(Vec2::new(100.0, 100.0), Vec2::new(10.0, 0.0));
+        assert!((p.x - 120.5).abs() < 1e-3 && p.y == 100.0, "{p:?}");
+    }
+
+    #[test]
+    fn blast_clear_keeps_friends_out_of_the_blast() {
+        let at = Vec2::new(0.0, 0.0);
+        assert!(blast_clear(at, &[Vec2::new(20.0, 0.0)], 3.0));
+        assert!(!blast_clear(at, &[Vec2::new(17.0, 0.0)], 3.0));
+        assert!(blast_clear(at, &[], 3.0));
+    }
 
     #[test]
     fn codec_round_trips() {

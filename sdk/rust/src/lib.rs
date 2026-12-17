@@ -50,6 +50,7 @@ pub mod sys {
         pub fn drive(heading: i32, speed: i32);
         pub fn aim(heading: i32);
         pub fn fire(range: i32) -> i32;
+        pub fn lob(x: i32, y: i32) -> i32;
         pub fn scan(heading: i32, arc: i32, out: *mut u8, max: i32) -> i32;
         pub fn send(to: i32, ptr: *const u8, len: i32) -> i32;
         pub fn broadcast(ptr: *const u8, len: i32) -> i32;
@@ -136,11 +137,26 @@ pub fn angle_diff(from: f32, to: f32) -> f32 {
 pub enum Kind {
     Tank,
     Scout,
+    /// Fires lobbed shells at points with [`lob`]; cannot use [`fire`].
+    Artillery,
 }
 
 impl Kind {
     fn from_code(c: i32) -> Kind {
-        if c == 2 { Kind::Scout } else { Kind::Tank }
+        match c {
+            2 => Kind::Scout,
+            3 => Kind::Artillery,
+            _ => Kind::Tank,
+        }
+    }
+
+    /// Squad budget cost, points.
+    pub fn cost(self) -> u32 {
+        match self {
+            Kind::Tank => 4,
+            Kind::Scout => 2,
+            Kind::Artillery => 5,
+        }
     }
 
     /// Top speed, m/s.
@@ -148,6 +164,7 @@ impl Kind {
         match self {
             Kind::Tank => 10.0,
             Kind::Scout => 30.0,
+            Kind::Artillery => 6.0,
         }
     }
 
@@ -156,6 +173,15 @@ impl Kind {
         match self {
             Kind::Tank => 300.0,
             Kind::Scout => 50.0,
+            Kind::Artillery => 800.0,
+        }
+    }
+
+    /// Closest a target may be, m (only artillery has a minimum).
+    pub fn min_range(self) -> f32 {
+        match self {
+            Kind::Artillery => 100.0,
+            _ => 0.0,
         }
     }
 
@@ -164,6 +190,7 @@ impl Kind {
         match self {
             Kind::Tank => 150.0,
             Kind::Scout => 400.0,
+            Kind::Artillery => 80.0,
         }
     }
 
@@ -171,7 +198,7 @@ impl Kind {
     pub fn sensor_arc(self) -> f32 {
         match self {
             Kind::Tank => 90.0,
-            Kind::Scout => 360.0,
+            Kind::Scout | Kind::Artillery => 360.0,
         }
     }
 
@@ -180,11 +207,18 @@ impl Kind {
         match self {
             Kind::Tank => 3.0,
             Kind::Scout => 1.5,
+            Kind::Artillery => 2.5,
         }
     }
 }
 
-/// Shell speed, m/s (both weapons).
+/// Seconds between firing a lobbed shell and its blast.
+pub const LOB_FLIGHT: f32 = 2.0;
+/// Blast radius of a lobbed shell, m, measured to the edge of a unit.
+/// Damage falls from 60 at the center to 0 here, friends included.
+pub const BLAST_RADIUS: f32 = 15.0;
+
+/// Direct-fire shell speed, m/s (tank and scout).
 pub const SHELL_SPEED: f32 = 150.0;
 
 /// This unit's state at the start of the tick.
@@ -348,6 +382,14 @@ pub fn fire_at(target: Vec2) -> bool {
     let m = me();
     aim(m.pos.heading_to(target));
     fire(m.pos.dist(target) + 5.0)
+}
+
+/// Artillery: fire a shell at `target`. It flies over walls and units and
+/// bursts [`LOB_FLIGHT`] seconds later. Returns false for other kinds, while
+/// reloading, while moving (stop a tick before firing), outside the arena,
+/// or outside the weapon's minimum and maximum range.
+pub fn lob(target: Vec2) -> bool {
+    unsafe { sys::lob(to_mm(target.x), to_mm(target.y)) == 1 }
 }
 
 /// Another unit seen by [`scan`].

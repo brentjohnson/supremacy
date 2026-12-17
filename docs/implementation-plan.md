@@ -65,7 +65,7 @@ Decided in the 2026-12-16 decision review (log #14): Artillery is the next unit.
   - Verify: tests that a shell clears a wall and lands at the target after the flight time, that blast damage falls off and hits friends, that `lob` is refused while moving, reloading and out of range, that other kinds cannot lob, and that squads with artillery pass the budget check.
 - [x] **A2. Sandbox and ABI.** `lob(x, y)` host call and kind code 3, documented in `docs/bot-abi.md`.
   - Verify: a WAT bot fires a lobbed shell through the sandbox.
-- [ ] **A3. Rust SDK.** `Kind::Artillery` with its stats, `lob(pos)`, and a helper to aim where a moving target will be when the shell lands.
+- [x] **A3. Rust SDK.** `Kind::Artillery` with its stats, `lob(pos)`, and a helper to aim where a moving target will be when the shell lands.
   - Verify: SDK unit tests.
 - [ ] **A4. Viewer.** Artillery units, lobbed shells with their landing point, and blasts.
   - Verify: a headless Chromium screenshot of a replay with artillery fire, no console errors.
