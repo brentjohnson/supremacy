@@ -101,5 +101,6 @@ Next after Artillery (chosen 2026-12-16): make it easy for a new player to write
     | 4 | `lone_wolf` | 7.9% | 0.0% | 2.3% | 21.3% | - |
 
     These agree with the step 10, A5 and F1 benches (99.7%, 48.2% and 78.7%). No crashes or fuel-outs.
-- [ ] **F3. Tutorial.** `docs/first-bot.md`: install, create a bot, build, check, watch a match, change the strategy, measure it with `bench` and `league`. Linked from the README.
+- [x] **F3. Tutorial.** `docs/first-bot.md`: install, create a bot, build, check, watch a match, change the strategy, measure it with `bench` and `league`. Linked from the README.
   - Verify: following the tutorial from a clean clone works as written, including its example change.
+  - Result: **passed.** In a fresh clone every command ran as written. The new bot scored 78.7% against `lone_wolf` and 1.3% against `spotter_pair`. After pasting the tutorial's change, `league` gave it 99.7% against the starter and 92.0% against `lone_wolf`, still 1.8% against `spotter_pair`. The artillery squad from step 8 passed `check` and played. The first change was chosen by measurement (decision #22).
